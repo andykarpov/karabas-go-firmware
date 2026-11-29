@@ -52,7 +52,10 @@ uint8_t uc_sharp_to_ascii(uint8_t c) {
 static bool norm_path(const char *cwd, const char *p, char *out) {
   char tmp[UC_PATH_MAX * 2];
   if (!p[0]) { strcpy(out, "/"); return true; }   // an empty path is the root
-  if (p[0] == '/' || p[0] == '\\') snprintf(tmp, sizeof(tmp), "%s", p);
+  // a FatFs volume "0:" (uc3: GETCWD gives "0:/a", and Manager V2.11b builds FDDMOUNT paths from it)
+  bool vol = p[0] >= '0' && p[0] <= '9' && p[1] == ':';
+  if (vol) p += 2;
+  if (vol || p[0] == '/' || p[0] == '\\') snprintf(tmp, sizeof(tmp), "/%s", p);
   else snprintf(tmp, sizeof(tmp), "%s/%s", cwd, p);
   size_t n = 0;
   out[0] = 0;

@@ -317,6 +317,11 @@ static void test_misc(void) {
   both_out(0, 0x10); both_out(1, 0); both_str("/games/disk.dsk", 0x0D);
   TEST_ASSERT_EQUAL_HEX8(0x00, both_in(0) & 0x81);
   TEST_ASSERT_EQUAL_STRING("/games/disk.dsk", mounted[0]);
+  // Manager V2.11b: the path from GETCWD, with the volume
+  both_out(0, 0x10); both_out(1, 1); both_str("0:/games/disk.dsk", 0x0D);
+  TEST_ASSERT_EQUAL_STRING("/games/disk.dsk", mounted[1]);
+  both_out(0, 0x21); both_str("0:/", 0x0D);
+  TEST_ASSERT_EQUAL_HEX8(0x00, both_in(0) & 0x80);
   TEST_ASSERT_EQUAL(0, mism);
 }
 
