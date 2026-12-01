@@ -87,6 +87,8 @@
 - [ ] `AT+KARABAS=state` в boot-ядре и в ядре; `load:<id>` из boot-ядра и из работающего ядра, `load:boot`; `reset`.
 - [ ] `AT+KARABAS=osd`, `osd:<item>=<value>` (значение сохраняется после перезагрузки ядра), триггер; `mount:<item>:<path>` / `eject:<item>` (OSD показывает образ).
 - [ ] `AT+KARABAS=mouse:`, `click` в ядре и в загрузочном меню; `pad:0:up` в ядре; `sync` отвечает после окончания ввода; `debug:1` / `debug:0`.
+- [ ] **G rev C**: в логе `Rev C: ESP32 UART on GPIO26 / GPIO27 (USB CDC 2)` и `ESP32 UART: pio0 sm ...`; появляется `-if04` («Karabas ESP32 serial»), MSC по-прежнему монтируется; лог загрузки ESP32 приходит на 115200 (и тот, что пришёл до открытия терминала, до 4 КБ), набранные байты доходят до его консоли, другая скорость следует за терминалом; при загрузке ядра после этого нет `No free PIO state machine for the bitstream loader`; свободная куча в DIAG меньше примерно на 16 КБ.
+- [ ] **G rev A/B**: строки `Rev C` нет, два CDC (`-if00`, `-if02`) и MSC как раньше.
 - [ ] USB-UART переходник (FTDI, CP210x, CH34x, CDC ACM) на USB host: `USB UART mounted` в логе, UART ядра идёт через него в обе стороны на 115200 (ZiFi в tsconf) и на скорости EVO RS232; на CDC 0 остаются лог и `AT+KARABAS=`; после отключения UART ядра возвращается на CDC 1; второй переходник игнорируется.
 
 ## Дисплеи

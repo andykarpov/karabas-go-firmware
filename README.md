@@ -218,15 +218,15 @@ slower (about 300 KB/s). Without a card in the slot the board goes back to the m
 
 ## USB serial bridge
 
-### Two serial ports
+### Serial ports
 
-The board shows two USB serial ports:
+The board shows two USB serial ports (Karabas Go rev C three):
 
 | Port | Linux (stable name) | What it is |
 | --- | --- | --- |
 | control (interface 0) | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if00` | the debug log and the `AT+KARABAS=` commands below; not the UART of the core (since firmware 2026-11-19: use the core serial port) |
 | core serial (interface 2, "Karabas core serial") | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if02` | the UART of the core only, byte for byte: no commands, no log, no pause between bytes (a getty, a file transfer, a binary protocol) |
-| ESP32 serial (interface 4, "Karabas ESP32 serial"; Karabas Go rev C only) | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if04` | UART0 of the ESP32-S3 of the board (its boot log and console), 8N1 at the speed the terminal sets (115200 by default); the last 4 KB received while no terminal had it open come first. No EN / IO0 lines: the ESP32 is flashed through its own USB-C |
+| ESP32 serial (interface 4, "Karabas ESP32 serial"; Karabas Go rev C only) | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if04` | UART0 of the ESP32-S3 of the board (its boot log and console), 8N1 at the speed the terminal sets, as on any USB-UART adapter (the ESP32 logs at 115200); the last 4 KB received while no terminal had it open come first. No EN / IO0 lines: the ESP32 is flashed through its own USB-C |
 
 The `ttyACM` numbers follow the order the ports appear in (and other ACM devices), so use the
 `by-id` names (or `by-path`, tied to the USB socket). A udev rule can give shorter names:
@@ -239,7 +239,7 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_
 ```
 
 On macOS the ports are `/dev/cu.usbmodem<serial>1` and `...3`, on Windows two COM ports (the second
-one named "Karabas core serial" in the Device Manager). The 1200 baud open that restarts the board
+one named "Karabas core serial" in the Device Manager; rev C adds `...5` / a third COM port, "Karabas ESP32 serial"). The 1200 baud open that restarts the board
 into BOOTSEL works on the control port only.
 
 On the control port, lines starting with `AT+KARABAS=` are answered by the firmware; its other
