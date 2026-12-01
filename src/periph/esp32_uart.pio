@@ -1,0 +1,63 @@
+; The UART of the ESP32 on Go rev C (periph/esp32_uart): 8N1, 8 PIO cycles per bit.
+; From pico-examples pio/uart_tx and pio/uart_rx (Copyright (c) 2020 Raspberry Pi (Trading) Ltd.,
+; BSD-3-Clause).
+; Regenerate esp32_uart.pio.h with:
+;   ~/.platformio/packages/tool-pioasm-rp2040-earlephilhower/pioasm src/periph/esp32_uart.pio src/periph/esp32_uart.pio.h
+
+.program esp32_uart_tx
+.side_set 1 opt
+; a byte written to the TX FIFO goes out LSB first; the line idles high while the FIFO is empty
+    pull       side 1 [7]  ; stop bit (idle) while waiting for data
+    set x, 7   side 0 [7]  ; start bit
+bitloop:
+    out pins, 1
+    jmp x-- bitloop   [6]
+
+% c-sdk {
+static inline void esp32_uart_tx_program_init(PIO pio, uint sm, uint offset, uint pin_tx, float clkdiv) {
+    pio_sm_set_pins_with_mask(pio, sm, 1u << pin_tx, 1u << pin_tx);
+    pio_sm_set_pindirs_with_mask(pio, sm, 1u << pin_tx, 1u << pin_tx);
+    pio_gpio_init(pio, pin_tx);
+
+    pio_sm_config c = esp32_uart_tx_program_get_default_config(offset);
+    sm_config_set_out_shift(&c, true, false, 32);
+    sm_config_set_out_pins(&c, pin_tx, 1);
+    sm_config_set_sideset_pins(&c, pin_tx);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, clkdiv);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}
+
+.program esp32_uart_rx
+; the byte lands in bits 31..24 of the RX FIFO word; a byte with a framing error is dropped
+start:
+    wait 0 pin 0        ; the start bit
+    set x, 7    [10]    ; to the middle of the first data bit
+bitloop:
+    in pins, 1
+    jmp x-- bitloop [6]
+    jmp pin good_stop
+    irq 4 rel           ; framing error (or a break): flag it, wait for the idle line
+    wait 1 pin 0
+    jmp start
+good_stop:
+    push
+
+% c-sdk {
+static inline void esp32_uart_rx_program_init(PIO pio, uint sm, uint offset, uint pin_rx, float clkdiv) {
+    pio_sm_set_consecutive_pindirs(pio, sm, pin_rx, 1, false);
+    pio_gpio_init(pio, pin_rx);
+    gpio_pull_up(pin_rx); // the ESP32 in reset (the FPGA holds EN low) leaves its TXD0 floating
+
+    pio_sm_config c = esp32_uart_rx_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, pin_rx);
+    sm_config_set_jmp_pin(&c, pin_rx);
+    sm_config_set_in_shift(&c, true, false, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    sm_config_set_clkdiv(&c, clkdiv);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}

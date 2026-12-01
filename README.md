@@ -226,6 +226,7 @@ The board shows two USB serial ports:
 | --- | --- | --- |
 | control (interface 0) | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if00` | the debug log and the `AT+KARABAS=` commands below; not the UART of the core (since firmware 2026-11-19: use the core serial port) |
 | core serial (interface 2, "Karabas core serial") | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if02` | the UART of the core only, byte for byte: no commands, no log, no pause between bytes (a getty, a file transfer, a binary protocol) |
+| ESP32 serial (interface 4, "Karabas ESP32 serial"; Karabas Go rev C only) | `/dev/serial/by-id/usb-Karabas_Go_<serial>-if04` | UART0 of the ESP32-S3 of the board (its boot log and console), 8N1 at the speed the terminal sets (115200 by default); the last 4 KB received while no terminal had it open come first. No EN / IO0 lines: the ESP32 is flashed through its own USB-C |
 
 The `ttyACM` numbers follow the order the ports appear in (and other ACM devices), so use the
 `by-id` names (or `by-path`, tied to the USB socket). A udev rule can give shorter names:
@@ -234,6 +235,7 @@ The `ttyACM` numbers follow the order the ports appear in (and other ACM devices
 # /etc/udev/rules.d/60-karabas.rules
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="karabas-ctl"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_INTERFACE_NUM}=="02", SYMLINK+="karabas-serial"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_INTERFACE_NUM}=="04", SYMLINK+="karabas-esp32"
 ```
 
 On macOS the ports are `/dev/cu.usbmodem<serial>1` and `...3`, on Windows two COM ports (the second

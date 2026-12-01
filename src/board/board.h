@@ -16,6 +16,13 @@ extern "C" {
 // the PD_N pin of the FT812 driven by the MCU, or FT_NO_RESET (driven by the FPGA)
 uint8_t board_ft_reset_pin();
 
+// straps read before the USB device starts (the descriptors depend on them), from main()
+void board_detect();
+
+// the UART of an ESP32 wired to the MCU (Go rev C): true and its pins, else false (also before
+// board_detect())
+bool board_esp32_uart(uint8_t *tx_pin, uint8_t *rx_pin);
+
 // early gpio setup: unused mcu-fpga lines, peripheral reset lines (before I2C)
 void board_init_pins();
 

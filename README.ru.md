@@ -226,6 +226,7 @@ OSD поверх загрузочного меню. Чтобы вернутьс�
 | --- | --- | --- |
 | управляющий (интерфейс 0) | `/dev/serial/by-id/usb-Karabas_Go_<серийник>-if00` | отладочный лог и команды `AT+KARABAS=` ниже; UART ядра здесь нет (с прошивки 2026-11-19: используйте порт ядра) |
 | порт ядра (интерфейс 2, «Karabas core serial») | `/dev/serial/by-id/usb-Karabas_Go_<серийник>-if02` | только UART ядра, байт в байт: без команд, без лога, без пауз между байтами (getty, передача файлов, двоичные протоколы) |
+| порт ESP32 (интерфейс 4, «Karabas ESP32 serial»; только Karabas Go rev C) | `/dev/serial/by-id/usb-Karabas_Go_<серийник>-if04` | UART0 платы ESP32-S3 (её лог загрузки и консоль), 8N1 на скорости, заданной терминалом (по умолчанию 115200); первыми приходят последние 4 КБ, принятые, пока порт никто не открывал. Линий EN / IO0 нет: ESP32 прошивается через свой USB-C |
 
 Номера `ttyACM` зависят от порядка появления портов (и от других ACM-устройств), поэтому
 пользуйтесь именами из `by-id` (или `by-path`, они привязаны к USB-разъёму). Короткие имена даёт
@@ -235,6 +236,7 @@ OSD поверх загрузочного меню. Чтобы вернутьс�
 # /etc/udev/rules.d/60-karabas.rules
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="karabas-ctl"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_INTERFACE_NUM}=="02", SYMLINK+="karabas-serial"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_INTERFACE_NUM}=="04", SYMLINK+="karabas-esp32"
 ```
 
 В macOS порты называются `/dev/cu.usbmodem<серийник>1` и `...3`, в Windows это два COM-порта

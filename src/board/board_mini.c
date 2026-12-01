@@ -16,6 +16,16 @@ uint8_t board_ft_reset_pin() {
 #endif
 }
 
+void board_detect() {
+}
+
+// Mini G: the ESP32 UART goes to a header only
+bool board_esp32_uart(uint8_t *tx_pin, uint8_t *rx_pin) {
+  (void) tx_pin;
+  (void) rx_pin;
+  return false;
+}
+
 void board_init_pins() {
   // unused MCU-FPGA pins (yet)
   pin_input(PIN_MCU_SPI_IO0);
