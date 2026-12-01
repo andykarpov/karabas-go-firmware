@@ -8,14 +8,17 @@
 #include "diag/debug_out.h"
 #include "ms_time.h"
 #include "storage/settings.h"
+#include "dma_ring.h"
 #include "esp32_uart.pio.h"
 
 // RX: the rx state machine pushes a byte per word (bits 31..24), the data DMA channel copies it into
 // a ring (a power of 2, aligned to its size: the write address wraps in hardware) and the control
-// channel starts it again after every lap, so the DMA never stops. APP reads the write address and
-// sends [rd, wr) to CDC 2. APP must come by before the DMA laps the bytes it keeps: at most KEEP
-// bytes are kept (the oldest dropped), so it may stall for (RING - KEEP) bytes, ~1 s at 115200
-// (a core load, the ESP32 boots when the core lets its EN go).
+// channel starts it again after every DMA_RING_LAP bytes, so the DMA never stops. APP counts the
+// bytes written from the remaining transfer count (`dma_ring` of lib/common: the write address
+// alone cannot tell a whole lap of the ring from no bytes) and sends the waiting ones to CDC 2.
+// At most KEEP bytes wait (the oldest dropped), so after a long stall of APP (a core load, the
+// ESP32 boots when the core lets its EN go) the newest KEEP bytes still come; APP must only not be
+// overtaken while it copies, (RING - KEEP) bytes, ~1 s at 115200.
 // TX: APP puts the bytes of CDC 2 into the joined TX FIFO (8 deep) as it has room.
 // The bytes received while no terminal has CDC 2 open stay (the last KEEP): the boot log of the
 // ESP32 is there when a terminal opens.
@@ -35,8 +38,8 @@ static PIO pio;
 static uint sm_tx, sm_rx, off_tx, off_rx;
 static int dma_data = -1, dma_ctrl = -1;
 static uint8_t *ring;
-static uint32_t rd;
-static const uint32_t ring_count = RING_SIZE; // the count the control channel writes back
+static dma_ring_t rx;
+static const uint32_t ring_count = DMA_RING_LAP; // the count the control channel writes back
 static volatile uint32_t want_baud = BAUD_DEFAULT; // set by the USBD task (line coding)
 static uint32_t cur_baud;
 static uint32_t dropped; // the bytes dropped for a slow host
@@ -118,8 +121,8 @@ void esp32_uart_begin(void) {
   channel_config_set_ring(&dc, true, RING_BITS);
   channel_config_set_dreq(&dc, pio_get_dreq(pio, sm_rx, false));
   channel_config_set_chain_to(&dc, dma_ctrl);
-  rd = 0;
-  dma_channel_configure(dma_data, &dc, ring, (const volatile uint8_t *) &pio->rxf[sm_rx] + 3, RING_SIZE, true);
+  dma_ring_init(&rx, KEEP);
+  dma_channel_configure(dma_data, &dc, ring, (const volatile uint8_t *) &pio->rxf[sm_rx] + 3, ring_count, true);
 
   active = true;
   d_printf("ESP32 UART: pio%u sm %u / %u, dma %d / %d, %lu baud", pio_get_index(pio), sm_tx, sm_rx,
@@ -127,29 +130,22 @@ void esp32_uart_begin(void) {
   d_println();
 }
 
-static uint32_t ring_wr(void) {
-  return (dma_hw->ch[dma_data].write_addr - (uint32_t) ring) & RING_MASK;
-}
-
 static void rx_to_cdc(void) {
-  uint32_t wr = ring_wr();
-  uint32_t used = (wr - rd) & RING_MASK;
-  if (used > KEEP) {
-    // nobody reads, or the host is slow: the oldest bytes go
-    if (tud_cdc_n_connected(CDC_ITF)) dropped += used - KEEP;
-    rd = (wr - KEEP) & RING_MASK;
-    used = KEEP;
-  }
+  // nobody reads, or the host is slow: the oldest bytes go (counted only for an open port)
+  uint32_t lost = 0;
+  uint32_t used = dma_ring_update(&rx, dma_hw->ch[dma_data].transfer_count, &lost);
   if (!tud_cdc_n_connected(CDC_ITF)) return;
+  dropped += lost;
   while (used > 0) {
     uint32_t room = tud_cdc_n_write_available(CDC_ITF);
     if (room == 0) break;
+    uint32_t rd = rx.rd & RING_MASK;
     uint32_t n = used;
     if (n > RING_SIZE - rd) n = RING_SIZE - rd; // to the end of the ring
     if (n > room) n = room;
     n = tud_cdc_n_write(CDC_ITF, ring + rd, n);
     if (n == 0) break;
-    rd = (rd + n) & RING_MASK;
+    dma_ring_consume(&rx, n);
     used -= n;
   }
   tud_cdc_n_write_flush(CDC_ITF);
