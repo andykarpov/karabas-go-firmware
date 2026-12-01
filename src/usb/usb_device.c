@@ -41,6 +41,7 @@ bool usb_device_bootsel_requested() {
 }
 
 void tud_cdc_line_coding_cb(uint8_t itf, const cdc_line_coding_t *coding) {
+  if (itf == 2) { esp32_uart_set_baud(coding->bit_rate); return; } // the ESP32 UART (Go rev C)
   // the control port only: the clean core port (CDC 1) may run any speed, 1200 too
   if (itf != 0 || coding->bit_rate != 1200) return;
   bootsel_request = true;

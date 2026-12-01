@@ -17,6 +17,28 @@ uint8_t board_ft_reset_pin() {
 
 static bool has_extender = false;
 static bool has_fdd_chng = false;
+static bool has_esp32_uart = false;
+
+// rev C: R100 (10k to the MCU's 3.3 V) holds ESP32_RX high against the internal pull-down;
+// on rev A/B GPIO26 is a bare pad and reads 0. All reads must agree.
+void board_detect() {
+  bool up = true;
+  pin_input_pulldown(PIN_ESP32_TX);
+  for (uint8_t i = 0; i < 4 && up; i++) {
+    busy_wait_us(50);
+    up = gpio_get(PIN_ESP32_TX);
+  }
+  has_esp32_uart = up;
+  // idle until periph/esp32_uart takes it: rev C keeps it high by R100, rev A/B low by the pull
+  if (has_esp32_uart) pin_input(PIN_ESP32_TX);
+}
+
+bool board_esp32_uart(uint8_t *tx_pin, uint8_t *rx_pin) {
+  if (!has_esp32_uart) return false;
+  *tx_pin = PIN_ESP32_TX;
+  *rx_pin = PIN_ESP32_RX;
+  return true;
+}
 
 // The DSKCHG hotfix: pin 34 of the floppy connector -> U18 pin 5 (lifted off GND, 1k to VCC),
 // U18 pin 6 -> TP15 (GPIO28). TP15 is a bare test point without it. The gate drives the pin,
@@ -75,7 +97,8 @@ void board_init_io() {
 
   sega_begin(PIN_JOY_SCK, PIN_JOY_LOAD, PIN_JOY_DATA, PIN_JOY_P7);
 
-  d_println(has_fdd_chng ? "Floppy DSKCHG line on GPIO28 (hotfix)" : "No floppy DSKCHG line");
+  d_println(has_fdd_chng ? "Floppy DSKCHG line on GPIO28" : "No floppy DSKCHG line");
+  if (has_esp32_uart) d_println("Rev C: ESP32 UART on GPIO26 / GPIO27 (USB CDC 2)");
 }
 
 uint8_t board_usb_pinout() {

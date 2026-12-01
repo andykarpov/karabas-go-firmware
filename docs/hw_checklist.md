@@ -87,6 +87,8 @@ Set `debug=1` in `karabas.ini` and keep a terminal on the USB serial port: most 
 - [ ] `AT+KARABAS=state` in the boot core and in a core; `load:<id>` from the boot core and from a running core, `load:boot`; `reset`.
 - [ ] `AT+KARABAS=osd`, `osd:<item>=<value>` (the value stays after a reload), a trigger; `mount:<item>:<path>` / `eject:<item>` (the OSD shows the image).
 - [ ] `AT+KARABAS=mouse:`, `click` in a core and in the boot menu; `pad:0:up` in a core; `sync` answers after the input ended; `debug:1` / `debug:0`.
+- [ ] **G rev C**: `Rev C: ESP32 UART on GPIO26 / GPIO27 (USB CDC 2)` and `ESP32 UART: pio0 sm ...` in the log; `-if04` ("Karabas ESP32 serial") appears, MSC still mounts; the ESP32 boot log comes at 115200 (also the one sent before the terminal opened, up to 4 KB), typed bytes reach its console, another speed follows the terminal; a core load after it has no `No free PIO state machine for the bitstream loader`; the DIAG free heap ~16 KB lower.
+- [ ] **G rev A/B**: no `Rev C` line, two CDCs (`-if00`, `-if02`) and MSC as before.
 - [ ] A USB-UART adapter (FTDI, CP210x, CH34x, CDC ACM) on the USB host: `USB UART mounted` in the log, the core UART goes to it both ways at 115200 (tsconf ZiFi) and at the EVO RS232 speed; CDC 0 keeps the log and `AT+KARABAS=`; unplugged, the core UART goes back to CDC 1; a second adapter is ignored.
 
 ## Displays

@@ -60,6 +60,12 @@
 // a hotfix wire on TP15 (all revisions up to C), see board_go.c
 #define PIN_FDD_CHNG 28
 
+// rev C: UART0 of the ESP32-S3 (U30, its boot log / console), the third USB CDC (periph/esp32_uart).
+// R100 10k pulls ESP32_RX up to the MCU's 3.3 V: the rev C strap (rev A/B: a bare pad, reads 0
+// with the pull-down), board_detect(). GPIO27 takes ESP32 TXD0 through R99.
+#define PIN_ESP32_TX 26 // MCU tx -> ESP32 RXD0
+#define PIN_ESP32_RX 27 // MCU rx <- ESP32 TXD0
+
 #define PIN_EXT_BTN1 0
 #define PIN_EXT_BTN2 1
 #define PIN_EXT_LED1 2

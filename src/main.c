@@ -122,6 +122,8 @@ static void karabas_setup()
 
   // buttons, leds, joysticks
   board_init_io();
+  // Go rev C: the ESP32 UART on USB CDC 2
+  esp32_uart_begin();
 
   matrix_begin();
   oled_begin();
@@ -265,6 +267,7 @@ static void karabas_loop()
 
   hang_mark(0x0d00);
   serial_bridge_tick();
+  esp32_uart_tick();
 
   // send a byte from the esp tx ring
   hang_mark(0x0e00);
@@ -359,6 +362,8 @@ int main() {
   pio_claim_sm_mask(USB_HOST_PIO, 0xf);
   // the USB name of the card (msc / msc2), asked by the PC as soon as USB comes up
   msc_init();
+  // the straps (Go rev C: the ESP32 CDC) before the host asks for the descriptors
+  board_detect();
   usb_device_task_start();
   link_os_init();
   // before the USB task: its hid callbacks push events into the link queue

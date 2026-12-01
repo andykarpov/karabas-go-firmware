@@ -2,11 +2,14 @@
 // (2e8a:000a, "Karabas" / "Go", the flash id as the serial), so the host sees the same device.
 // CDC 0 (interface 0, Linux .../by-id/...-if00): the control port (AT+KARABAS, the log, DIAG; no core
 // UART). CDC 1 (interface 2, ...-if02, "Karabas core serial"): the stream of the core UART
-// (periph/serial_bridge: no AT parser, no log).
+// (periph/serial_bridge: no AT parser, no log). Go rev C adds CDC 2 (interface 4, ...-if04, "Karabas
+// ESP32 serial"): UART0 of the ESP32 (periph/esp32_uart); MSC moves to interface 6 there. The other
+// boards keep the descriptor of two CDCs byte for byte.
 
 #include <string.h>
 #include "tusb.h"
 #include "pico/unique_id.h"
+#include "board/board.h"
 
 #define USB_VID 0x2e8a
 #define USB_PID 0x000a
@@ -33,6 +36,8 @@ const uint8_t *tud_descriptor_device_cb(void) {
 }
 
 enum { ITF_NUM_CDC = 0, ITF_NUM_CDC_DATA, ITF_NUM_CDC1, ITF_NUM_CDC1_DATA, ITF_NUM_MSC, ITF_NUM_TOTAL };
+// rev C: CDC 2 before MSC
+enum { ITF3_NUM_CDC2 = ITF_NUM_MSC, ITF3_NUM_CDC2_DATA, ITF3_NUM_MSC, ITF3_NUM_TOTAL };
 
 #define EPNUM_CDC_NOTIF  0x81
 #define EPNUM_CDC_OUT    0x02
@@ -42,8 +47,12 @@ enum { ITF_NUM_CDC = 0, ITF_NUM_CDC_DATA, ITF_NUM_CDC1, ITF_NUM_CDC1_DATA, ITF_N
 #define EPNUM_CDC1_NOTIF 0x84
 #define EPNUM_CDC1_OUT   0x05
 #define EPNUM_CDC1_IN    0x85
+#define EPNUM_CDC2_NOTIF 0x86
+#define EPNUM_CDC2_OUT   0x07
+#define EPNUM_CDC2_IN    0x87
 
 #define CONFIG_TOTAL_LEN (TUD_CONFIG_DESC_LEN + 2 * TUD_CDC_DESC_LEN + TUD_MSC_DESC_LEN)
+#define CONFIG3_TOTAL_LEN (TUD_CONFIG_DESC_LEN + 3 * TUD_CDC_DESC_LEN + TUD_MSC_DESC_LEN)
 
 static const uint8_t desc_configuration[] = {
   TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, CONFIG_TOTAL_LEN, 0x00, 500),
@@ -52,12 +61,21 @@ static const uint8_t desc_configuration[] = {
   TUD_MSC_DESCRIPTOR(ITF_NUM_MSC, 0, EPNUM_MSC_OUT, EPNUM_MSC_IN, 64),
 };
 
+static const uint8_t desc_configuration3[] = {
+  TUD_CONFIG_DESCRIPTOR(1, ITF3_NUM_TOTAL, 0, CONFIG3_TOTAL_LEN, 0x00, 500),
+  TUD_CDC_DESCRIPTOR(ITF_NUM_CDC, 0, EPNUM_CDC_NOTIF, 8, EPNUM_CDC_OUT, EPNUM_CDC_IN, 64),
+  TUD_CDC_DESCRIPTOR(ITF_NUM_CDC1, 4, EPNUM_CDC1_NOTIF, 8, EPNUM_CDC1_OUT, EPNUM_CDC1_IN, 64),
+  TUD_CDC_DESCRIPTOR(ITF3_NUM_CDC2, 5, EPNUM_CDC2_NOTIF, 8, EPNUM_CDC2_OUT, EPNUM_CDC2_IN, 64),
+  TUD_MSC_DESCRIPTOR(ITF3_NUM_MSC, 0, EPNUM_MSC_OUT, EPNUM_MSC_IN, 64),
+};
+
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
   (void) index;
-  return desc_configuration;
+  uint8_t tx, rx;
+  return board_esp32_uart(&tx, &rx) ? desc_configuration3 : desc_configuration;
 }
 
-static const char *const strings[] = { NULL, "Karabas", "Go", NULL, "Karabas core serial" };
+static const char *const strings[] = { NULL, "Karabas", "Go", NULL, "Karabas core serial", "Karabas ESP32 serial" };
 
 static uint16_t desc_str[33];
 
