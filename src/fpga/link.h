@@ -57,6 +57,8 @@ uint8_t link_version(void);
 bool link2_int(void);  // INT of the core is up
 // one packet: txlen bytes of tx (the turnaround byte included), then rxlen bytes read into rx
 void link2_xfer(const uint8_t *tx, size_t txlen, uint8_t *rx, size_t rxlen);
+// the same with the bytes sent in two parts (a header, then data straight from their buffer)
+void link2_xfer2(const uint8_t *tx, size_t txlen, const uint8_t *tx2, size_t tx2len, uint8_t *rx, size_t rxlen);
 void link_v2_service(void); // link_api.c: the events of the core while INT is up
 
 void spi_send(uint8_t cmd, uint8_t addr, uint8_t data);

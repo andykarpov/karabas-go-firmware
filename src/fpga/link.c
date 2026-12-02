@@ -393,11 +393,16 @@ bool link2_int(void) {
 }
 
 void link2_xfer(const uint8_t *tx, size_t txlen, uint8_t *rx, size_t rxlen) {
+  link2_xfer2(tx, txlen, NULL, 0, rx, rxlen);
+}
+
+void link2_xfer2(const uint8_t *tx, size_t txlen, const uint8_t *tx2, size_t tx2len, uint8_t *rx, size_t rxlen) {
   static const uint8_t zeros[64] = { 0 };
   spi_bus_lock();
   spi0_bus_clock(link_hz());
   gpio_put(PIN_MCU_SPI_CS, 0);
   spi0_bus_xfer(tx, NULL, txlen);
+  if (tx2len > 0) spi0_bus_xfer(tx2, NULL, tx2len);
   while (rxlen > 0) {
     size_t n = rxlen < sizeof(zeros) ? rxlen : sizeof(zeros);
     spi0_bus_xfer(zeros, rx, n);

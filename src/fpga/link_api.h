@@ -24,6 +24,7 @@ typedef enum {
   LINK_CAP_IMG_WP,   // the core knows write protected images
   LINK_CAP_BURST,    // fast data transfers (v1: bursts)
   LINK_CAP_RPC,      // v2 target 08: the core calls the firmware (a core with a CPU, the boot menu)
+  LINK_CAP_HDD,      // v2 target 09: the IDE drive of the MiST scheme (the firmware runs the ATA commands)
 } link_cap_t;
 
 bool link_has(link_cap_t cap);
@@ -69,6 +70,23 @@ bool link_rpc_read(link_rpc_req_t *req);    // false: no request, or its sum sta
 bool link_rpc_respond(uint8_t id, uint8_t status, const uint8_t *data, uint16_t len); // false: refused
 bool link_rpc_event(uint8_t svc, uint8_t code, const uint8_t *data, uint16_t len);    // false: the slot is full / refused
 uint16_t link_rpc_services(void);           // the services the core uses (HELLO)
+
+// ---- HDD (v2 target 09, docs/link_v2.md 5.10): the IDE drive of the MiST scheme ----
+// The core holds the task file, the status and the sector fifo (ide.v of Minimig), the firmware
+// runs the ATA commands (third_party/mist_hdd). These are the SPI commands of the MiST io
+// controller on the link; without the target they do nothing (STATUS 0).
+
+#define LINK_HDD_CMD_REQ 0x01 // STATUS: a command waits (BSY)
+#define LINK_HDD_DAT_REQ 0x02 // STATUS: a pio out block is in the fifo
+#define LINK_HDD_ENABLED 0x80 // STATUS: HELLO came (the core raises IRQ bit 9)
+
+void link_hdd_on_request(void (*cb)(void)); // IRQ bit 9: a command or a data request (APP)
+uint8_t link_hdd_status(void);
+void link_hdd_tf_read(uint8_t words[16]);   // registers 0..7, high byte (bit 0: the secondary channel) first
+void link_hdd_tf_write(uint8_t addr, const uint8_t *regs, uint8_t n); // registers addr.., n <= 8
+void link_hdd_status_write(uint8_t status);
+void link_hdd_data_write(const uint8_t *buf, size_t len); // into the fifo, in byte order
+void link_hdd_data_read(uint8_t *buf, uint16_t words);    // out of the fifo, in byte order
 
 // ---- HID ----
 

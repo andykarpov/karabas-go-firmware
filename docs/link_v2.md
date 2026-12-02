@@ -93,6 +93,7 @@ Flow control is in band: a target that cannot take data reports it in a status c
 | `06` | RTC | 6 | `CMD_RTC` |
 | `07` | AUX: LED matrix, audio peaks, debug values | 7 | `60`..`63`, `70`/`71`, `30`/`31` |
 | `08` | RPC: the calls of the core to the firmware | 8 | new |
+| `09` | HDD: the IDE drive of the MiST scheme | 9 | new |
 
 ### Interrupt line
 
@@ -124,8 +125,9 @@ read while INT is low.
 | `08` | `RELOAD` | | core id | Read after `IRQ_SRC` bit 1 (v1 `CMD_FLASHBOOT`); `FE` from any core = a load fault (a part of the ROMs lost): the firmware loads the core again, 2 times in a row at most |
 
 Caps (`STATUS` bytes 3..4): bit 0 IMG, 1 backup RAM, 2 write-protected images, 3 floppy drives
-(DSKCHG), 4 LOAD flow control (`LD_READY`), 5 RTC, 6 AUX, 7 FT812 video, 8 reload, 9 MIDI IN, 10 RPC.
-The firmware uses bits 1, 2, 4, 5 (`RTC SET` is sent only with it) and 9; the others are
+(DSKCHG), 4 LOAD flow control (`LD_READY`), 5 RTC, 6 AUX, 7 FT812 video, 8 reload, 9 MIDI IN, 10 RPC,
+11 HDD.
+The firmware uses bits 1, 2, 4, 5 (`RTC SET` is sent only with it), 9, 10 and 11; the others are
 informational (AUX is served on IRQ bit 7 whatever the caps say). The ports mask says which PORT
 indexes the core has (bit n = port n); the firmware sends nothing to a port the core does not have.
 
@@ -323,6 +325,30 @@ Services (`src/fpga/rpc_server.c`; the plan of the menu: karabas-go-core-menu `d
 
 CFG file `0` is `karabas.ini` and CORES, HID are for a menu core only: the boot core, or a core whose HELLO lists CORES. A boot core
 with RPC draws the menu itself: the firmware shows no menu, no FT812, and leaves the autoload to it.
+
+### 5.10 HDD (`09`)
+
+The IDE drive of the MiST scheme (the Amiga core nanomig-aga): the core holds the task file, the
+status and the sector fifo (`ide.v` of Minimig, MinimigAGA-MiST-TC64), the firmware runs the ATA
+commands on an HDF file (`third_party/mist_hdd/hdd.c` of mist-firmware). The commands are the SPI
+commands of the MiST io controller for that (`CMD_IDE_*` of `hdd.h`, `paula_floppy.v` of Minimig) on
+the link. FPGA side: `kg_l2_hdd` (`kg_mcu2` `ENABLE_HDD`, caps bit 11).
+
+| C | Name | → | ← | Notes |
+|---|---|---|---|---|
+| `01` | `HELLO` | firmware HDD version, Z | core HDD version | Sent after `SYS STATUS` with caps bit 11 (again when the link of the core restarted). The core raises IRQ bit 9 only after it |
+| `02` | `STATUS` | | flags | Z first. bit 0 a command waits (`hdd_cmd_req` = BSY), 1 a pio out block is in the fifo (`hdd_dat_req`), 2 the CD audio fifo has room, 7 HELLO came. MiST `CMD_IDECMD` / `CMD_IDEDAT` |
+| `03` | `TF_RD` | | 8 words | Z first. Registers 0..7, each word high byte first: the high byte has the secondary channel in bit 0, the low byte the register (word 0 is the head of the fifo, not taken). `CMD_IDE_REGS_RD` |
+| `04` | `TF_WR` | address, bytes | | The registers address, address + 1, ... (the firmware writes 1..6). They take effect only while the drive is BSY. `CMD_IDE_REGS_WR` |
+| `05` | `ST_WR` | status | | bit 7 end (clears BSY), 5 packet (ATAPI), 4 interrupt, 3 pio in (DRQ for reads), 2 pio out (DRQ for writes), 0 error. `CMD_IDE_STATUS_WR` |
+| `06` | `DATA_WR` | bytes | | Into the fifo, a word per two bytes, the first byte the high one (the byte order of MiST). The firmware sends a sector per packet: the link counts the bytes of a packet up to 2047 |
+| `07` | `DATA_RD` | words (2), Z | the bytes | Out of the fifo, high byte first; a word is taken with the request of its low byte, at most `words` of them (the link asks for two positions past the end of a packet). At most 256 words per packet (the answer positions are counted in 10 bits) |
+| `08` | `CDDA_WR` | bytes | | Into the CD audio fifo (unused: the core and the firmware have no ATAPI / CD-ROM now) |
+
+IRQ bit 9 = a command or a data request, after `HELLO`. The firmware serves it in `link_v2_service()`
+(`APP`): a whole command runs there (`HandleHDD()`), as in the main loop of MiST, one packet per bus
+lock. A wait for the Amiga (the next block of a `READ`, the data of a `WRITE`) ends after 2 s or when
+`STATUS` bit 7 drops (the core was replaced): the command ends with an error then.
 
 ## 6. Core start
 
