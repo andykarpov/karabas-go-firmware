@@ -5,7 +5,7 @@
 #define __HDD_H__
 
 #include <stdbool.h>
-#include "idxfile.h"
+#include "hdd_port.h" // karabas: IDXFile is a plain FatFs file
 
 // defines
 #define CMD_IDECMD  0x04
@@ -76,7 +76,7 @@ typedef struct
 {
     unsigned char enabled; // 0: Disabled, 1: Hard file, 2: MMC (entire card), 3-6: Partition 1-4 of MMC card, 10-CDROM
     unsigned char present;
-    char name[64];
+    char name[256]; // karabas: the full path of the file (was 64)
 } hardfileTYPE;
 
 typedef struct
@@ -88,7 +88,7 @@ typedef struct
   unsigned short  sectors;
   unsigned short  sectors_per_block;
   unsigned short  partition; // partition no.
-  long            offset; // if a partition, the lba offset of the partition.  Can be negative if we've synthesized an RDB.
+  int32_t         offset; // karabas: int32_t (was long, 64 bits on a host) // if a partition, the lba offset of the partition.  Can be negative if we've synthesized an RDB.
 } hdfTYPE;
 
 // variables

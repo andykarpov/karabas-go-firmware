@@ -21,33 +21,36 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // 2020-11-14 - AMR: Simplified and combined read / readm + write / writem.  AROS IDE now works.
 
+// karabas: the port to the Karabas Go firmware (mist-firmware e04a35d; changes marked karabas, see
+// README.md): the FPGA side through hdd_port.h (target 09 HDD of MCU link v2), bounded waits, the
+// ATAPI / CD-ROM part under HDD_CDROM (off), no HDF_CARD* modes, fixed-width integers, no file growth.
+
 
 #include <stdio.h>
 #include <string.h>
 
-#include "swab.h"
-#include "utils.h"
-#include "errors.h"
-#include "hardware.h"
-#include "fat_compat.h"
-#include "FatFs/diskio.h"
+// karabas: hdd_port.h (through hdd.h) instead of swab.h, utils.h, errors.h, hardware.h, fat_compat.h,
+// FatFs/diskio.h, menu.h, fpga.h, debug.h
 #include "hdd.h"
 #include "hdd_internal.h"
-#include "menu.h"
-#include "fpga.h"
 #include "scsi.h"
+#if HDD_CDROM // karabas
 #include "cue_parser.h"
+#endif
 #ifdef HAVE_QSPI
 #include "qspi.h"
 #include "user_io.h"
 #endif
-#include "debug.h"
 
-hardfileTYPE  *hardfile[HARDFILES];
+// karabas: the hard files are here (MiST: in its config), so a unit never points nowhere
+static hardfileTYPE hardfile_cfg[HARDFILES];
+hardfileTYPE  *hardfile[HARDFILES] = { &hardfile_cfg[0], &hardfile_cfg[1], &hardfile_cfg[2], &hardfile_cfg[3] };
+unsigned char sector_buffer[SECTOR_BUFFER_SIZE] __attribute__ ((aligned(4))); // karabas: MiST has it in its fat code
 
 // hardfile structure
 hdfTYPE hdf[HARDFILES];
 
+#if HDD_CDROM // karabas
 #define AUDIO_PLAYING  0x11
 #define AUDIO_PAUSED   0x12
 #define AUDIO_COMPLETE 0x13
@@ -66,6 +69,7 @@ typedef struct
 } cdrom_t;
 
 static cdrom_t cdrom;
+#endif // HDD_CDROM
 
 static void SwapBytes(char *c, unsigned int len)
 {
@@ -81,14 +85,14 @@ static void SwapBytes(char *c, unsigned int len)
 }
 
 // RDBChecksum()
-static void RDBChecksum(unsigned long *p)
+static void RDBChecksum(uint32_t *p) // karabas: uint32_t / int32_t for unsigned long / long
 {
-  unsigned long count=p[1];
-  unsigned long c2;
-  long result=0;
+  uint32_t count=p[1];
+  uint32_t c2;
+  int32_t result=0;
   p[2]=0;
   for(c2=0;c2<count;++c2) result+=p[c2];
-  p[2]=(unsigned long)-result;
+  p[2]=(uint32_t)-result;
 }
 
 
@@ -139,9 +143,9 @@ static void FakeRDB(int unit,int block)
       strcpy(rdb->rdb_DiskVendor,"Do not ");
       strcpy(rdb->rdb_DiskProduct, "repartition!");
       // swap byte order of strings to be able to "unswap" them after checksum
-      unsigned long *p = (unsigned long*)rdb;
+      uint32_t *p = (uint32_t*)rdb; // karabas: uint32_t
       for(i=0;i<(8+16)/4;i++) p[40+i] = swab32(p[40+i]);
-      RDBChecksum((unsigned long *)rdb);
+      RDBChecksum((uint32_t *)rdb);
       // swap byte order of first 0x40 long values
       for(i=0;i<0x40;i++) p[i] = swab32(p[i]);
       break;
@@ -169,9 +173,9 @@ static void FakeRDB(int unit,int block)
       pb->pb_Environment.de_MaxTransfer=0xffffff;
       pb->pb_Environment.de_Mask=0x7ffffffe;
       pb->pb_Environment.de_DosType=0x444f5301;
-      RDBChecksum((unsigned long *)pb);
+      RDBChecksum((uint32_t *)pb); // karabas: uint32_t
       // swap byte order of first 0x40 entries
-      unsigned long *p = (unsigned long*)pb;
+      uint32_t *p = (uint32_t*)pb;
       for(i=0;i<0x40;i++) p[i] = swab32(p[i]);
       break;
     }
@@ -186,8 +190,10 @@ static void FakeRDB(int unit,int block)
 // builds Identify Device struct
 static void IdentifyDevice(unsigned short *pBuffer, unsigned char unit)
 {
-  char *p, i, x;
-  unsigned long total_sectors = hdf[unit].cylinders * hdf[unit].heads * hdf[unit].sectors;
+  char *p, x;
+  int i; // karabas: int (a char subscript)
+  uint32_t total_sectors = (uint32_t) hdf[unit].cylinders * hdf[unit].heads * hdf[unit].sectors; // karabas: uint32_t
+  const char *name; // karabas: the name of the file without its directory
   memset(pBuffer, 0, 512);
 
   switch(hdf[unit].type) {
@@ -209,11 +215,14 @@ static void IdentifyDevice(unsigned short *pBuffer, unsigned char unit)
       } else {
         memcpy(p, "YAQUBE                                  ", 40); // model name - byte swapped
         p += 8;
-        for (i = 0; (x = hardfile[unit]->name[i]) && i < 16; i++) // copy file name as model name
+        name = strrchr(hardfile[unit]->name, '/'); // karabas: the file name, not its path
+        name = name ? name + 1 : hardfile[unit]->name;
+        for (i = 0; i < 16 && (x = name[i]); i++) // copy file name as model name
           p[i] = x;
       }
       SwapBytes((char*)&pBuffer[27], 40);
       break;
+#if 0 // karabas: no whole card / partition modes
     case HDF_CARD:
     case HDF_CARDPART0:
     case HDF_CARDPART1:
@@ -239,6 +248,7 @@ static void IdentifyDevice(unsigned short *pBuffer, unsigned char unit)
       }
       SwapBytes((char*)&pBuffer[27], 40);
       break;
+#endif
   }
 
   pBuffer[47] = 0x8010; // maximum sectors per block in Read/Write Multiple command
@@ -269,20 +279,22 @@ static void IdentifyPacketDevice(unsigned short *pBuffer, unsigned char unit)
 }
 
 // chs2lba()
-static unsigned long chs2lba(unsigned short cylinder, unsigned char head, unsigned short sector, unsigned char unit, char lbamode)
+static uint32_t chs2lba(unsigned short cylinder, unsigned char head, unsigned short sector, unsigned char unit, char lbamode) // karabas: uint32_t
 {
   if (lbamode){
-    return ((head<<24) + (cylinder<<8) + sector);
+    return (((uint32_t) head<<24) + ((uint32_t) cylinder<<8) + sector);
   }else
-    return (cylinder * hdf[unit].heads + head) * hdf[unit].sectors + sector - 1;
+    return ((uint32_t) cylinder * hdf[unit].heads + head) * hdf[unit].sectors + sector - 1;
 }
 
 
 // HardFileSeek()
-static unsigned char HardFileSeek(hdfTYPE *pHDF, unsigned long lba)
+static unsigned char HardFileSeek(hdfTYPE *pHDF, uint32_t lba) // karabas: uint32_t
 {
   FSIZE_t seek_pos = (FSIZE_t) lba << 9;
   FRESULT res;
+  // karabas: never past the end: f_lseek grows a file open for writing
+  if (seek_pos >= f_size(&pHDF->idxfile->file)) return 0;
   res = f_lseek(&pHDF->idxfile->file, seek_pos);
   if (res != FR_OK || f_tell(&pHDF->idxfile->file) != seek_pos) {
     hdd_debugf("Seek error: %llu, %llu", seek_pos, f_tell(&pHDF->idxfile->file));
@@ -295,50 +307,51 @@ static unsigned char HardFileSeek(hdfTYPE *pHDF, unsigned long lba)
 // WriteTaskFile()
 static void WriteTaskFile(unsigned char error, unsigned char sector_count, unsigned char sector_number, unsigned char cylinder_low, unsigned char cylinder_high, unsigned char drive_head)
 {
-  EnableFpga();
-
-  SPI(CMD_IDE_REGS_WR); // write task file registers command
-  SPI(0x00);
-  SPI(0x00); // dummy
-  SPI(0x00);
-  SPI(0x00); // dummy
-  SPI(0x00);
-
-  SPI(0x00); // dummy
-
-  SPI(0x00);
-  SPI(0x00);
-  SPI(error);         // error
-  SPI(0x00);
-  SPI(sector_count);  // sector count
-  SPI(0x00);
-  SPI(sector_number); // sector number
-  SPI(0x00);
-  SPI(cylinder_low);  // cylinder low
-  SPI(0x00);
-  SPI(cylinder_high); // cylinder high
-  SPI(0x00);
-  SPI(drive_head);    // drive/head
-
-  DisableFpga();
+  // karabas: TF_WR of target 09, registers 1..6 (was CMD_IDE_REGS_WR)
+  const unsigned char regs[6] = { error, sector_count, sector_number, cylinder_low, cylinder_high, drive_head };
+  hdd_tf_write(1, regs, sizeof(regs));
 }
 
 
 // WriteStatus()
 static void WriteStatus(unsigned char status)
 {
-  EnableFpga();
-
-  SPI(CMD_IDE_STATUS_WR);
-  SPI(status);
-  SPI(0x00);
-  SPI(0x00);
-  SPI(0x00);
-  SPI(0x00);
-
-  DisableFpga();
+  hdd_status_write(status); // karabas: ST_WR of target 09 (was CMD_IDE_STATUS_WR)
 }
 
+// karabas: a command that lost its host (a wait for the FPGA ended without the request): end it with
+// an error, unless another command is already there (a status with the end bit would end that one)
+static void AbortCommand(unsigned char unit, unsigned char why)
+{
+  hdd_log("IDE%d: command aborted (%s)", unit, why == 0 ? "timeout" : why == HDD_FPGA_GONE ? "no core" : "new command");
+  if (why == 0) {
+    WriteTaskFile(0x04, 0, 0, 0, 0, 0);
+    WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
+  }
+}
+
+// karabas: READ / WRITE MULTIPLE before a SET MULTIPLE MODE (or after one with 0): ABRT (MiST looped
+// for ever on blocks of 0 sectors)
+static bool NoMultiple(unsigned char *tfr, unsigned char unit, bool multiple)
+{
+  if (!multiple || hdf[unit].sectors_per_block) return false;
+  WriteTaskFile(0x04, tfr[2], tfr[3], tfr[4], tfr[5], tfr[6]);
+  WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
+  return true;
+}
+
+// karabas: a request past the end of the file (f_lseek would grow it): IDNF, no data
+static bool OutOfRange(unsigned char *tfr, unsigned char unit, uint32_t lba, unsigned short sector_count)
+{
+  int64_t end = (int64_t) lba + hdf[unit].offset + sector_count; // the fake RDB is before the file
+  if (end <= 0 || (uint64_t) end * 512 <= f_size(&hdf[unit].idxfile->file)) return false;
+  hdd_log("IDE%d: lba %lu + %u past the end of the file", unit, (unsigned long) lba, sector_count);
+  WriteTaskFile(0x10, tfr[2], tfr[3], tfr[4], tfr[5], tfr[6]);
+  WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
+  return true;
+}
+
+#if HDD_CDROM // karabas: the ATAPI / CD-ROM part (as in MiST: its FPGA sites are not ported)
 static void WritePacket(unsigned char unit, const unsigned char *buf, unsigned short bufsize, unsigned short bytelimit, char lastpacket)
 {
   unsigned short bytes;
@@ -1109,6 +1122,16 @@ static inline void ATA_Packet(unsigned char *tfr, unsigned char unit, unsigned s
       break;
   }
 }
+#else
+// karabas: no ATAPI: a PACKET command ends with ABRT
+static inline void ATA_Packet(unsigned char *tfr, unsigned char unit, unsigned short bytelimit)
+{
+  (void) bytelimit;
+  hdd_debugf("IDE%d: ATA_Packet (no ATAPI)", unit);
+  WriteTaskFile(0x04, tfr[2], tfr[3], tfr[4], tfr[5], tfr[6]);
+  WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
+}
+#endif // HDD_CDROM
 
 // ATA_Recalibrate()
 static inline void ATA_Recalibrate(unsigned char* tfr, unsigned char unit)
@@ -1150,6 +1173,7 @@ static void ATA_IdentifyDevice(unsigned char* tfr, unsigned char unit, char pack
     tfr[TFR_SDH]  = 0x00;
   }
   if ((!packet && hdf[unit].type == HDF_CDROM) || (packet && hdf[unit].type != HDF_CDROM)) {
+    if (packet) tfr[TFR_ERR] = 0x04; // karabas: ABRT (was 0: an error without its cause)
     WriteTaskFile(tfr[1], tfr[2], tfr[3], tfr[4], tfr[5], tfr[6]);
     WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
     return;
@@ -1162,18 +1186,13 @@ static void ATA_IdentifyDevice(unsigned char* tfr, unsigned char unit, char pack
 
   WriteTaskFile(0, tfr[2], tfr[3], tfr[4], tfr[5], tfr[6]);
   WriteStatus(IDE_STATUS_RDY); // pio in (class 1) command type
-  EnableFpga();
-  SPI(CMD_IDE_DATA_WR); // write data command
-  SPI(0x00);
-  SPI(0x00);
-  SPI(0x00);
-  SPI(0x00);
-  SPI(0x00);
+  // karabas: DATA_WR of target 09 (was CMD_IDE_DATA_WR), the low byte of a word first as in MiST
   for (i = 0; i < 256; i++) {
-    SPI((unsigned char)id[i]);
-    SPI((unsigned char)(id[i] >> 8));
+    unsigned short w = id[i];
+    sector_buffer[2 * i] = (unsigned char)w;
+    sector_buffer[2 * i + 1] = (unsigned char)(w >> 8);
   }
-  DisableFpga();
+  hdd_data_write(sector_buffer, 512);
   WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ);
 }
 
@@ -1232,12 +1251,13 @@ static inline void ATA_DeviceReset(unsigned char *tfr, unsigned char unit)
 static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, unsigned short cylinder, unsigned char head, unsigned char unit, unsigned short sector_count, bool multiple, char lbamode, bool verify)
 {
   // Read Sectors (0x20)
-  long lba;
-  int i;
+  int32_t lba; // karabas: int32_t (was long)
   int block_count, blocks;
+  unsigned char req; // karabas
 
   lba=chs2lba(cylinder, head, sector, unit, lbamode);
   hdd_debugf("IDE%d: read %s, %d.%d.%d:%d, %d", unit, (lbamode ? "LBA" : "CHS"), cylinder, head, sector, lba, sector_count);
+  if (NoMultiple(tfr, unit, multiple) || OutOfRange(tfr, unit, lba, sector_count)) return; // karabas
   while (sector_count)
   {
     block_count = multiple ? sector_count : 1;
@@ -1246,7 +1266,9 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
 
     if (!verify) {
       WriteStatus(IDE_STATUS_RDY); // pio in (class 1) command type
-      while (!(GetFPGAStatus() & CMD_IDECMD)); // wait for empty sector buffer
+      // karabas: a bounded wait (was: while (!(GetFPGAStatus() & CMD_IDECMD));)
+      req = hdd_wait_fpga(); // wait for empty sector buffer
+      if (!(req & CMD_IDECMD)) { AbortCommand(unit, req); return; }
     }
     /* Advance CHS address while DRQ is not asserted with the address of last (anticipated) read. */
     int block_count_tmp = block_count;
@@ -1270,7 +1292,7 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
       --sector_count;
     }
     if (lbamode) {
-      long newlba = lba+block_count;
+      int32_t newlba = lba+block_count; // karabas: int32_t
       sector = newlba & 0xff;
       cylinder = newlba >> 8;
       head = newlba >> 24;
@@ -1310,18 +1332,14 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
             }
           }
           if (!verify) {
-            EnableFpga();
-            spi8(CMD_IDE_DATA_WR); // write data command
-            spi_n(0x00, 5);
-            spi_block_write(sector_buffer);
-            DisableFpga();
+            hdd_data_write(sector_buffer, 512); // karabas: DATA_WR of target 09 (was CMD_IDE_DATA_WR)
           }
           ++lba;
           --blk;
         }
         if(blk) // Any blocks left?
         {
-          HardFileSeek(&hdf[unit], lba + hdf[unit].offset);
+          if (!HardFileSeek(&hdf[unit], lba + hdf[unit].offset)) hdd_log("IDE%d: seek to %ld failed", unit, (long) lba); // karabas: logged
 #ifndef SD_NO_DIRECT_MODE
           if (fat_uses_mmc() && !verify) {
             FileReadBlockEx(&hdf[unit].idxfile->file, 0, blk); // NULL enables direct transfer to the FPGA
@@ -1338,11 +1356,7 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
                   qspi_end();
                 } else {
 #endif
-                EnableFpga();
-                spi8(CMD_IDE_DATA_WR); // write data command
-                spi_n(0x00, 5);
-                spi_write(sector_buffer, 512*MIN(blocks, SECTOR_BUFFER_SIZE/512));
-                DisableFpga();
+                hdd_data_write(sector_buffer, 512*MIN(blocks, SECTOR_BUFFER_SIZE/512)); // karabas: DATA_WR of target 09 (was CMD_IDE_DATA_WR)
 #ifdef HAVE_QSPI
                 }
 #endif
@@ -1359,6 +1373,7 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
         WriteStatus(IDE_STATUS_RDY|IDE_STATUS_ERR);
       break;
 
+#if 0 // karabas: no whole card / partition modes
       case HDF_CARD:
       case HDF_CARDPART0:
       case HDF_CARDPART1:
@@ -1397,6 +1412,7 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
         }
 #endif
         break;
+#endif // karabas
     }
   }
   if (verify) {
@@ -1410,18 +1426,18 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
 // ATA_WriteSectors()
 static inline void ATA_WriteSectors(unsigned char* tfr, unsigned short sector, unsigned short cylinder, unsigned char head, unsigned char unit, unsigned short sector_count, bool multiple, char lbamode)
 {
-  unsigned short i;
   unsigned short block_count, block_size, sectors;
   unsigned char *buf;
-  long lba=chs2lba(cylinder, head, sector, unit, lbamode);
+  int32_t lba=chs2lba(cylinder, head, sector, unit, lbamode); // karabas: int32_t (was long)
+  unsigned char req;   // karabas
+  bool failed = false; // karabas: a write failed (a read-only file): the command ends with an error
 
+  if (NoMultiple(tfr, unit, multiple) || OutOfRange(tfr, unit, lba, sector_count)) return; // karabas
   // write sectors
   WriteStatus(IDE_STATUS_REQ); // pio out (class 2) command type
   hdd_debugf("IDE%d: write %s, %d.%d.%d:%d, %d", unit, (lbamode ? "LBA" : "CHS"), cylinder, head, sector, lba, sector_count);
 
-  if (hdf[unit].type & HDF_FILE) {
-    HardFileSeek(&hdf[unit], (lba+hdf[unit].offset>-1) ? lba+hdf[unit].offset : 0);
-  }
+  // karabas: a seek per block below (MiST: one here, and a block in the fake RDB moved no file position)
 
   while (sector_count) {
     block_count = multiple ? sector_count : 1;
@@ -1436,16 +1452,11 @@ static inline void ATA_WriteSectors(unsigned char* tfr, unsigned short sector, u
       sectors = block_size;
       buf = sector_buffer;
       while(sectors--) {
-        while (!(GetFPGAStatus() & CMD_IDEDAT)); // wait for full write buffer
-        EnableFpga();
-        SPI(CMD_IDE_DATA_RD); // read data command
-        SPI(0x00);
-        SPI(0x00);
-        SPI(0x00);
-        SPI(0x00);
-        SPI(0x00);
-        spi_block_read(buf);
-        DisableFpga();
+        // karabas: a bounded wait (was: while (!(GetFPGAStatus() & CMD_IDEDAT));), a command request
+        // without the data is a new command
+        req = hdd_wait_fpga(); // wait for full write buffer
+        if (!(req & CMD_IDEDAT)) { AbortCommand(unit, req); return; }
+        hdd_data_read(buf, 256); // karabas: DATA_RD of target 09 (was CMD_IDE_DATA_RD)
         buf += 512;
       }
       switch(hdf[unit].type) {
@@ -1453,10 +1464,15 @@ static inline void ATA_WriteSectors(unsigned char* tfr, unsigned short sector, u
         case HDF_FILE:
           if (f_size(&hdf[unit].idxfile->file) && (lba+hdf[unit].offset>-1)) {
             // Don't attempt to write to fake RDB
-            f_write(&hdf[unit].idxfile->file, sector_buffer, 512*block_size, &bw);
+            // karabas: at the position of the block, a failure counted, the sync later
+            if (!HardFileSeek(&hdf[unit], lba + hdf[unit].offset) ||
+                f_write(&hdf[unit].idxfile->file, sector_buffer, 512*block_size, &bw) != FR_OK || bw != 512u*block_size)
+              failed = true;
+            hdd_file_written(&hdf[unit].idxfile->file);
           }
           lba+=block_size;
           break;
+#if 0 // karabas: no whole card / partition modes
         case HDF_CARD:
         case HDF_CARDPART0:
         case HDF_CARDPART1:
@@ -1465,6 +1481,7 @@ static inline void ATA_WriteSectors(unsigned char* tfr, unsigned short sector, u
           disk_write(fs.pdrv, sector_buffer, lba+hdf[unit].offset, block_size);
           lba+=block_size;
           break;
+#endif
       }
 
       // decrease sector count
@@ -1488,8 +1505,7 @@ static inline void ATA_WriteSectors(unsigned char* tfr, unsigned short sector, u
       block_count-=block_size;
     }
 
-    if (hdf[unit].type & HDF_FILE)
-      f_sync(&hdf[unit].idxfile->file);
+    // karabas: synced when the writes stop (hdd_file_written; a sync per block took ~40 ms here)
 
     if (lbamode) {
       sector = lba & 0xff;
@@ -1497,13 +1513,15 @@ static inline void ATA_WriteSectors(unsigned char* tfr, unsigned short sector, u
       head = lba >> 24;
     }
 
-    WriteTaskFile(0, tfr[2], sector, (unsigned char)cylinder, (unsigned char)(cylinder >> 8), (tfr[6] & 0xF0) | head);
+    // karabas: ABRT and ERR at the end when a write failed
+    WriteTaskFile((failed && !sector_count) ? 0x04 : 0, tfr[2], sector, (unsigned char)cylinder, (unsigned char)(cylinder >> 8), (tfr[6] & 0xF0) | head);
 
     if (sector_count)
         WriteStatus(IDE_STATUS_IRQ);
     else
-        WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ);
+        WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | (failed ? IDE_STATUS_ERR : 0));
   }
+  if (failed) hdd_log("IDE%d: write failed (a read-only file?)", unit); // karabas
 }
 
 
@@ -1522,19 +1540,13 @@ void HandleHDD(unsigned char c1, unsigned char c2, unsigned char cs1ena)
 
   if (c1 & CMD_IDECMD) {
     DISKLED_ON;
-    EnableFpga();
-    SPI(CMD_IDE_REGS_RD); // read task file registers
-    SPI(0x00);
-    SPI(0x00);
-    SPI(0x00);
-    SPI(0x00);
-    SPI(0x00);
+    unsigned char words[16]; // karabas: TF_RD of target 09 (was CMD_IDE_REGS_RD)
+    hdd_tf_read(words);
     for (i = 0; i < 8; i++) {
-      tfr[i] = SPI(0);
+      tfr[i] = words[2 * i];
       if (i == 6 && cs1ena) cs1 = tfr[i] & 0x01;
-      tfr[i] = SPI(0);
+      tfr[i] = words[2 * i + 1];
     }
-    DisableFpga();
     unit = (cs1 << 1) | ((tfr[6] & 0x10) >> 4); // primary/secondary/master/slave selection
     if (0) hdd_debugf("IDE%d: %02X.%02X.%02X.%02X.%02X.%02X.%02X.%02X", unit, tfr[0], tfr[1], tfr[2], tfr[3], tfr[4], tfr[5], tfr[6], tfr[7]);
 
@@ -1592,6 +1604,7 @@ void HandleHDD(unsigned char c1, unsigned char c2, unsigned char cs1ena)
     DISKLED_OFF;
   }
 
+#if HDD_CDROM // karabas
   // CDDA
   if (!toc.valid) cdrom.audiostatus = AUDIO_NOSTAT;
   if (cdrom.audiostatus != AUDIO_PLAYING) return;
@@ -1606,6 +1619,9 @@ void HandleHDD(unsigned char c1, unsigned char c2, unsigned char cs1ena)
   c1=SPI(0x00);
   DisableFpga();
   if (c1 & 0x01) cdrom_playaudio();
+#else
+  (void) c2;
+#endif
 }
 
 
@@ -1613,10 +1629,10 @@ void HandleHDD(unsigned char c1, unsigned char c2, unsigned char cs1ena)
 // this function comes from WinUAE, should return the same CHS as WinUAE
 static void GetHardfileGeometry(hdfTYPE *pHDF, bool amiga)
 {
-  unsigned long total=0;
-  unsigned long i, head, cyl, spt;
-  unsigned long sptt[] = { 63, 127, 255, 0 };
-  unsigned long cyllimit=65535;
+  uint32_t total=0; // karabas: uint32_t (was unsigned long), head / cyl / spt start at 0 (-Wmaybe-uninitialized)
+  uint32_t i, head=0, cyl=0, spt=0;
+  uint32_t sptt[] = { 63, 127, 255, 0 };
+  uint32_t cyllimit=65535;
 
   switch(pHDF->type) {
     case (HDF_FILE | HDF_SYNTHRDB):
@@ -1651,6 +1667,7 @@ static void GetHardfileGeometry(hdfTYPE *pHDF, bool amiga)
       if (f_size(&pHDF->idxfile->file) == 0) return;
       total = f_size(&pHDF->idxfile->file) / 512;
       break;
+#if 0 // karabas: no whole card / partition modes
     case HDF_CARD:
       disk_ioctl(fs.pdrv, GET_SECTOR_COUNT, &total);
       break;
@@ -1660,6 +1677,7 @@ static void GetHardfileGeometry(hdfTYPE *pHDF, bool amiga)
     case HDF_CARDPART3:
       total = partitions[pHDF->partition].sectors;
       break;
+#endif
     default:
       break;
   }
@@ -1693,7 +1711,7 @@ static void GetHardfileGeometry(hdfTYPE *pHDF, bool amiga)
       else if ((total % 6) == 0 && total <= 104448)
         head = 6;
       else {
-        int c;
+        uint32_t c; // karabas: uint32_t (was int: a signed / unsigned compare)
         for (c=5;c<16;c++) {
           if((total % c) == 0 && total <= 1024*c*17) break;
           if (c == 5) c++;
@@ -1731,7 +1749,7 @@ unsigned char OpenHardfile(unsigned char unit, bool amiga)
           GetHardfileGeometry(&hdf[unit], amiga);
           hdd_debugf("HARDFILE %d:", unit);
           hdd_debugf("file: \"%s\"", hardfile[unit]->name);
-          hdd_debugf("size: %llu (%lu MB)", f_size(&hdf[unit].idxfile->file), f_size(&hdf[unit].idxfile->file) >> 20);
+          hdd_debugf("size: %llu (%lu MB)", (unsigned long long) f_size(&hdf[unit].idxfile->file), (unsigned long) (f_size(&hdf[unit].idxfile->file) >> 20)); // karabas: casts
           hdd_debugf("CHS: %u.%u.%u", hdf[unit].cylinders, hdf[unit].heads, hdf[unit].sectors);
           hdd_debugf(" (%lu MB)", ((((unsigned long) hdf[unit].cylinders) * hdf[unit].heads * hdf[unit].sectors) >> 11));
           if (hardfile[unit]->enabled & HDF_SYNTHRDB) {
@@ -1743,6 +1761,7 @@ unsigned char OpenHardfile(unsigned char unit, bool amiga)
           return 1;
         }
       break;
+#if 0 // karabas: no whole card / partition modes
     case HDF_CARD:
       hdf[unit].type=HDF_CARD;
       hardfile[unit]->present = 1;
@@ -1761,12 +1780,15 @@ unsigned char OpenHardfile(unsigned char unit, bool amiga)
       GetHardfileGeometry(&hdf[unit], amiga);
       return 1;
       break;
+#endif
+#if HDD_CDROM // karabas
     case HDF_CDROM:
       hdf[unit].type = HDF_CDROM;
       hardfile[unit]->present = 1;
       cdrom_reset();
       return 1;
       break;
+#endif
   }
   hardfile[unit]->present = 0;
   return 0;
@@ -1776,7 +1798,7 @@ unsigned char OpenHardfile(unsigned char unit, bool amiga)
 // GetHDFFileType()
 unsigned char GetHDFFileType(const char *filename)
 {
-  FIL rdbfile;
+  static FIL rdbfile; // karabas: static (a FIL is not kept on a task stack here)
   unsigned char res = HDF_FILETYPE_NOTFOUND;
 
   if (f_open(&rdbfile,filename, FA_READ) == FR_OK) {
@@ -1802,6 +1824,8 @@ unsigned char GetHDFFileType(const char *filename)
 
 void SendHDFCfg()
 {
+#if 0 // karabas: target 09 has no CMD_IDE_CFG_WR: the drives of the core are fixed (ide_config), a
+      // command for a unit without a file ends with an error
   int i;
   unsigned char cfg = 0;
   for (int i=0; i<HARDFILES; i++) {
@@ -1812,4 +1836,5 @@ void SendHDFCfg()
   SPI(CMD_IDE_CFG_WR);
   SPI(cfg);
   DisableFpga();
+#endif
 }
