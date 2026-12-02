@@ -68,6 +68,8 @@ uint32_t core_send_file(FIL *f, uint32_t len, link_load_kind_t kind, uint32_t ad
 void core_loading_popup(uint32_t sent, void *ctx);
 void core_send_all();
 void core_trigger(uint8_t pos);
+// the Reset trigger of the core menu (a T item named "Reset...", as core_trigger() knows it); -1 none
+int core_reset_item(void);
 // the EEPROM of banks 4..254 (in the core file): saved by the tick when the core stops changing
 // it; flush before another core or a reboot. false: not saved (no card, a write error)
 void core_eeprom_tick(void);

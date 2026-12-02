@@ -107,18 +107,30 @@ static void hdd_sync(void) {
   hdd_dirty = NULL;
 }
 
-void ide_hdd_close(void) {
+// the file of unit 0 as last mounted ("" none), and whether the slot was mounted since the core
+// started: an HDF change resets the Amiga, as on MiST, the mount at the start of the core does not
+static char hdd_path[sizeof(((hardfileTYPE *) 0)->name)];
+static bool hdd_mounted_before = false;
+
+static void hdd_close_files(void) {
   hdd_sync();
   for (uint8_t i = 0; i < HARDFILES; i++) {
     sd_close(&sd_image[i].file); // f_close syncs
     hardfile[i]->present = 0;
     hardfile[i]->enabled = HDF_DISABLED;
+    hardfile[i]->name[0] = '\0';
   }
 }
 
-void ide_hdd_mount(uint8_t slot) {
+void ide_hdd_close(void) {
+  hdd_close_files();
+  hdd_path[0] = '\0';
+  hdd_mounted_before = false;
+}
+
+static void hdd_open(uint8_t slot) {
   core_file_slot_t *fs = &file_slots[slot];
-  ide_hdd_close();
+  hdd_close_files();
   matrix_drive_mount(slot, 0);
   if (!fs->is_mounted) {
     d_println("HDD: no hard file");
@@ -136,6 +148,7 @@ void ide_hdd_mount(uint8_t slot) {
   if (!OpenHardfile(HDD_UNIT, true)) {
     d_printf("HDD: unable to open %s", hf->name); d_println();
     fs->is_mounted = false;
+    hf->name[0] = '\0';
     return;
   }
   hdfTYPE *h = &hdf[HDD_UNIT];
@@ -145,6 +158,20 @@ void ide_hdd_mount(uint8_t slot) {
     h->sectors, type == HDF_FILETYPE_RDB ? "RDB" : type == HDF_FILETYPE_DOS ? "fake RDB" : "no RDB / file system",
     fs->wp ? ", read only" : ""); d_println();
   matrix_drive_mount(slot, sectors);
+}
+
+void ide_hdd_mount(uint8_t slot) {
+  hdd_open(slot);
+  const char *path = hardfile[HDD_UNIT]->name; // "" when nothing is open
+  bool reset = kg_drive_changed(hdd_mounted_before, hdd_path, path);
+  snprintf(hdd_path, sizeof(hdd_path), "%s", path);
+  hdd_mounted_before = true;
+  if (!reset) return;
+  // the drive of the running Amiga changed: reset it (MiST: OsdReset after an HDF change), so
+  // Kickstart finds the new drive and AmigaOS keeps no buffers of the old one
+  int item = core_reset_item();
+  d_printf("HDD: the hard file changed, %s", item >= 0 ? "reset" : "no Reset item in the core menu"); d_println();
+  if (item >= 0) core_trigger((uint8_t) item);
 }
 
 void ide_hdd_tick(void) {

@@ -115,6 +115,16 @@ static void test_paths() {
   strcpy(p, "games"); kg_path_parent(p); TEST_ASSERT_EQUAL_STRING("games", p);
 }
 
+static void test_drive_changed() {
+  TEST_ASSERT_FALSE(kg_drive_changed(false, "", "/amiga/wb.hdf"));          // the mount at core start
+  TEST_ASSERT_FALSE(kg_drive_changed(false, "", ""));
+  TEST_ASSERT_FALSE(kg_drive_changed(true, "/amiga/wb.hdf", "/amiga/wb.hdf")); // the same file again
+  TEST_ASSERT_TRUE(kg_drive_changed(true, "/amiga/wb.hdf", "/amiga/games.hdf"));
+  TEST_ASSERT_TRUE(kg_drive_changed(true, "/amiga/wb.hdf", ""));            // ejected
+  TEST_ASSERT_TRUE(kg_drive_changed(true, "", "/amiga/wb.hdf"));            // inserted
+  TEST_ASSERT_FALSE(kg_drive_changed(true, "", ""));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_has_ext);
@@ -124,5 +134,6 @@ int main() {
   RUN_TEST(test_drive_label);
   RUN_TEST(test_trim_lower);
   RUN_TEST(test_paths);
+  RUN_TEST(test_drive_changed);
   return UNITY_END();
 }
