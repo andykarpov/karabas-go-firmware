@@ -304,12 +304,27 @@ static unsigned char HardFileSeek(hdfTYPE *pHDF, uint32_t lba) // karabas: uint3
 }
 
 
+// karabas: registers 2..6 as last written, and the check that the task file is still the one of the
+// running command (a READ that waits for the Amiga to take a block cannot tell a new command from the
+// next block by the request bits: both are BSY; an Amiga reset in the middle of the READ and the first
+// command after it would get the sectors of the old one)
+static unsigned char tf_written[5];
+static bool SameCommand(unsigned char *tfr)
+{
+  unsigned char words[16];
+  hdd_tf_read(words);
+  for (int i = 2; i <= 6; i++)
+    if (words[2 * i + 1] != tf_written[i - 2]) return false;
+  return words[2 * 7 + 1] == tfr[7];
+}
+
 // WriteTaskFile()
 static void WriteTaskFile(unsigned char error, unsigned char sector_count, unsigned char sector_number, unsigned char cylinder_low, unsigned char cylinder_high, unsigned char drive_head)
 {
   // karabas: TF_WR of target 09, registers 1..6 (was CMD_IDE_REGS_WR)
   const unsigned char regs[6] = { error, sector_count, sector_number, cylinder_low, cylinder_high, drive_head };
   hdd_tf_write(1, regs, sizeof(regs));
+  memcpy(tf_written, regs + 1, 5);
 }
 
 
@@ -1254,6 +1269,7 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
   int32_t lba; // karabas: int32_t (was long)
   int block_count, blocks;
   unsigned char req; // karabas
+  bool first = true; // karabas
 
   lba=chs2lba(cylinder, head, sector, unit, lbamode);
   hdd_debugf("IDE%d: read %s, %d.%d.%d:%d, %d", unit, (lbamode ? "LBA" : "CHS"), cylinder, head, sector, lba, sector_count);
@@ -1269,6 +1285,8 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
       // karabas: a bounded wait (was: while (!(GetFPGAStatus() & CMD_IDECMD));)
       req = hdd_wait_fpga(); // wait for empty sector buffer
       if (!(req & CMD_IDECMD)) { AbortCommand(unit, req); return; }
+      if (!first && !SameCommand(tfr)) { AbortCommand(unit, CMD_IDECMD); return; } // karabas
+      first = false;
     }
     /* Advance CHS address while DRQ is not asserted with the address of last (anticipated) read. */
     int block_count_tmp = block_count;

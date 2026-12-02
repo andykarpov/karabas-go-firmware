@@ -12,7 +12,9 @@ v2 (`docs/link_v2.md` 5.10). Our changes are marked `karabas`:
 - `hdd_port.h` (ours) replaces the MiST headers: the FPGA side (`EnableFpga()` / `SPI()` sequences,
   `GetFPGAStatus()`) is target 09 through `src/storage/ide_hdd.c`, the file is a plain FatFs `FIL`
   (MiST `IDXFile` without its cluster index), no QSPI, no direct SD to FPGA transfers;
-- every wait for the FPGA has a timeout and ends the command;
+- every wait for the FPGA has a timeout and ends the command; a `READ` checks the task file before
+  each block after the first (`SameCommand`), so a new command after an Amiga reset is not fed the
+  sectors of the old one;
 - the ATAPI / CD-ROM / CD audio part is under `#if HDD_CDROM` (0: the core has no ATAPI). It is
   upstream as it is: to turn it on, take `cue_parser.c` and port its FPGA sites too (`WritePacket`,
   `ATA_Packet`, `cdrom_playaudio`, the CDDA poll of `HandleHDD`). With it off a `PACKET` and an

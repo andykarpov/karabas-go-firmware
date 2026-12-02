@@ -102,12 +102,14 @@ FRESULT IDXOpen(IDXFile *f, const char *name, BYTE mode) {
 static struct {
   uint8_t tf[8];          // the task file (7 = the command)
   bool busy, pio_in, pio_out, err;
+  bool drq;               // as last computed by core_bits()
   uint16_t fifo[FIFO_WORDS];
   unsigned fifo_in, fifo_out;
   uint8_t last_status;
   bool amiga_gone;        // the Amiga takes no data (it was reset)
   bool core_gone;         // the target answers no more (another core)
   bool new_command;       // the Amiga writes a new command instead of the data
+  bool reset_after_block; // the Amiga is reset after the first block of a read, then writes a command
   uint8_t *rx;            // what the Amiga read
   unsigned rx_bytes;
   const uint8_t *tx;      // what the Amiga writes, block by block
@@ -143,6 +145,16 @@ static unsigned char core_bits(void) {
     }
     m.fifo_in = m.fifo_out = 0;
   }
+  if (m.reset_after_block && m.pio_in && m.rx_bytes >= 512) {
+    // the Amiga took a block, then a reset and the first command of Kickstart: a new task file, BSY
+    m.reset_after_block = false;
+    m.pio_in = m.pio_out = false;
+    m.fifo_in = m.fifo_out = 0;
+    memset(m.tf, 0, sizeof(m.tf));
+    m.tf[6] = 0xA0;
+    m.tf[7] = ACMD_IDENTIFY_DEVICE;
+    m.busy = true;
+  }
   if (m.new_command && m.pio_out) {
     m.new_command = false;
     m.pio_out = false;
@@ -159,6 +171,7 @@ static unsigned char core_bits(void) {
     m.count -= n;
   }
   bool drq = (m.pio_in && fifo_avail() > 0) || (m.pio_out && fifo_avail() < 256 && m.count > 0);
+  m.drq = drq;
   return ((m.busy && !drq) ? CMD_IDECMD : 0) | ((m.pio_out && fifo_avail() >= 256) ? CMD_IDEDAT : 0);
 }
 
@@ -186,7 +199,7 @@ void hdd_tf_write(unsigned char addr, const unsigned char *regs, unsigned char n
   op("TF%02x", regs[0]);
   TEST_ASSERT_EQUAL_UINT8(1, addr);
   TEST_ASSERT_EQUAL_UINT8(6, n);
-  if (!m.busy) return; // ide.v takes the writes of the firmware only while BSY
+  if (!m.busy || m.drq) return; // ide.v takes the writes of the firmware only while BSY (busy & !DRQ)
   for (unsigned i = 0; i < n; i++) m.tf[addr + i] = regs[i];
 }
 
@@ -410,7 +423,9 @@ static void test_identify() {
 static void test_read_sectors() {
   mount(img, IMG_SECTORS, false);
   issue(ACMD_READ_SECTORS, 2, 1, LBA);
-  TEST_ASSERT_EQUAL_STRING("TR;ST08;TF00;ST10;DW512;ST08;TF00;ST10;DW512;ST80", m.ops);
+  // tb_hdd_mist.v with one TR more before each block after the first (SameCommand of the port: the
+  // task file is still the one of this READ)
+  TEST_ASSERT_EQUAL_STRING("TR;ST08;TF00;ST10;DW512;ST08;TR;TF00;ST10;DW512;ST80", m.ops);
   TEST_ASSERT_EQUAL_UINT(1024, m.rx_bytes);
   TEST_ASSERT_EQUAL_MEMORY(img + 512, amiga_rx, 1024);
   TEST_ASSERT_EQUAL_UINT32(3, tf_lba()); // the address after the last sector
@@ -576,6 +591,43 @@ static void test_new_command_during_write() {
   TEST_ASSERT_TRUE(m.busy);
 }
 
+// a reset of the Amiga between the blocks of a READ and the first command after it: the READ stops
+// without a status, the new command is still there
+static void test_new_command_during_read() {
+  mount(img, IMG_SECTORS, false);
+  m.reset_after_block = true;
+  issue(ACMD_READ_SECTORS, 3, 1, LBA);
+  TEST_ASSERT_EQUAL_STRING("TR;ST08;TF00;ST10;DW512;ST08;TR", m.ops);
+  TEST_ASSERT_EQUAL_UINT(512, m.rx_bytes);
+  TEST_ASSERT_TRUE(m.busy);
+  TEST_ASSERT_EQUAL_HEX8(ACMD_IDENTIFY_DEVICE, m.tf[7]);
+  TEST_ASSERT_EQUAL_UINT8(0, m.tf[3]);
+}
+
+// an image with an RDB: block 0 goes with the flags of hdd.c (0x12) and the checksum fixed
+static void test_real_rdb_flags() {
+  memset(img, 0, 512);
+  memcpy(img, "RDSK", 4);
+  const uint8_t longs[][2] = { { 1, 0x40 }, { 3, 7 }, { 5, 0x17 } }; // SummedLongs, HostID, Flags
+  for (unsigned i = 0; i < sizeof(longs) / sizeof(longs[0]); i++) img[4 * longs[i][0] + 3] = longs[i][1];
+  img[4 * 4 + 2] = 0x02; // BlockBytes 0x200
+  uint32_t sum = 0;
+  for (int i = 0; i < 0x40; i++) sum += be32(img + 4 * i);
+  uint32_t chk = (uint32_t) -sum;
+  for (int b = 0; b < 4; b++) img[8 + b] = chk >> (24 - 8 * b);
+  mount(img, IMG_SECTORS, false);
+  TEST_ASSERT_EQUAL(HDF_FILE, hdf[0].type);
+  issue(ACMD_READ_SECTORS, 2, 0, LBA);
+  TEST_ASSERT_EQUAL_UINT(1024, m.rx_bytes);
+  TEST_ASSERT_EQUAL_MEMORY("RDSK", amiga_rx, 4);
+  TEST_ASSERT_EQUAL_UINT32(0x12, be32(amiga_rx + 20));
+  sum = 0;
+  for (int i = 0; i < 0x40; i++) sum += be32(amiga_rx + 4 * i);
+  TEST_ASSERT_EQUAL_UINT32(0, sum);
+  TEST_ASSERT_EQUAL_MEMORY(img + 512, amiga_rx + 512, 512);
+  TEST_ASSERT_EQUAL_UINT32(0x17, be32(img + 20)); // the file is not changed
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_struct_sizes);
@@ -596,5 +648,7 @@ int main() {
   RUN_TEST(test_past_end);
   RUN_TEST(test_timeout);
   RUN_TEST(test_new_command_during_write);
+  RUN_TEST(test_new_command_during_read);
+  RUN_TEST(test_real_rdb_flags);
   return UNITY_END();
 }
