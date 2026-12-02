@@ -322,4 +322,5 @@ cmake -S test -B build-test -G Ninja && ninja -C build-test && ctest --test-dir 
 
 ## Лицензия
 
-[MIT](LICENSE).
+[MIT](LICENSE), кроме `third_party/mist_hdd` (обработчик IDE `hdd.c` из mist-firmware, GPL-3.0-or-later,
+его `LICENSE`): прошивка, в которую он входит, распространяется под GPL-3.
