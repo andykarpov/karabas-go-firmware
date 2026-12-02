@@ -1,4 +1,5 @@
-# Host unit tests of lib/common (the hardware-independent logic), with Unity:
+# Host unit tests of lib/common (the hardware-independent logic) and of third_party/mist_hdd
+# (test_mist_hdd includes hdd.c), with Unity:
 #
 #   cmake -S test -B build-test -G Ninja && ninja -C build-test && ctest --test-dir build-test
 #
@@ -28,6 +29,8 @@ foreach(dir ${KG_TEST_DIRS})
   get_filename_component(name ${dir} NAME)
   file(GLOB sources CONFIGURE_DEPENDS ${dir}/*.c)
   add_executable(${name} ${sources})
+  # a test may bring stand-ins for the headers of the code it tests (test_mist_hdd: ff.h)
+  target_include_directories(${name} PRIVATE ${dir})
   target_compile_options(${name} PRIVATE -Wall -Wextra)
   target_link_libraries(${name} PRIVATE karabas_common unity m)
   add_test(NAME ${name} COMMAND ${name} WORKING_DIRECTORY ${dir})
