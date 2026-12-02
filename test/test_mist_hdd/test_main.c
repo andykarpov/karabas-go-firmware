@@ -24,6 +24,7 @@ static struct {
   bool ro;
 } files[MAX_FILES];
 static int file_grew, file_syncs, file_written;
+static long fail_sector = -1; // f_read of this sector of the file fails (an SD card error)
 
 static void add_file(int i, const char *name, uint8_t *data, FSIZE_t size, bool ro) {
   files[i].name = name;
@@ -56,6 +57,8 @@ FRESULT f_read(FIL *fp, void *buff, UINT btr, UINT *br) {
   if (!fp->data) return FR_INVALID_OBJECT;
   FSIZE_t n = fp->fptr < fp->size ? fp->size - fp->fptr : 0;
   if (n > btr) n = btr;
+  if (fail_sector >= 0 && (FSIZE_t) fail_sector * 512 < fp->fptr + n && (FSIZE_t) (fail_sector + 1) * 512 > fp->fptr)
+    return FR_DISK_ERR;
   memcpy(buff, fp->data + fp->fptr, (size_t) n);
   fp->fptr += n;
   *br = (UINT) n;
@@ -301,6 +304,7 @@ void setUp() {
   }
   memset(hdf, 0, sizeof(hdf));
   file_grew = file_syncs = file_written = 0;
+  fail_sector = -1;
   fill_image(img, IMG_SECTORS);
 }
 void tearDown() {}
@@ -566,6 +570,9 @@ static void test_timeout() {
   issue(ACMD_READ_SECTORS, 2, 1, LBA);
   TEST_ASSERT_EQUAL_STRING("TR;ST08;TF00;ST10;DW512;ST08;TF04;ST91", m.ops);
   TEST_ASSERT_TRUE(m.polls >= 100);
+  // ide.v takes no task file write while DRQ is up (the block not taken): ERR without its cause
+  TEST_ASSERT_EQUAL_UINT8(0, m.tf[1]);
+  TEST_ASSERT_TRUE(m.err);
   // a write whose data never come
   m.amiga_gone = true;
   issue(ACMD_WRITE_SECTORS, 1, 1, LBA);
@@ -628,6 +635,36 @@ static void test_real_rdb_flags() {
   TEST_ASSERT_EQUAL_UINT32(0x17, be32(img + 20)); // the file is not changed
 }
 
+// an SD card error: UNC and the end, before the data of the block (the error register is taken: BSY)
+static void test_read_error() {
+  mount(img, IMG_SECTORS, false);
+  fail_sector = 2;
+  issue(ACMD_READ_SECTORS, 3, 1, LBA);
+  TEST_ASSERT_EQUAL_STRING("TR;ST08;TF00;ST10;DW512;ST08;TR;TF00;ST10;TF40;ST91", m.ops);
+  TEST_ASSERT_EQUAL_UINT(512, m.rx_bytes);
+  TEST_ASSERT_EQUAL_HEX8(0x40, m.tf[1]);
+  TEST_ASSERT_EQUAL_UINT32(2, tf_lba()); // the address of the failed sector
+  TEST_ASSERT_TRUE(m.err);
+  TEST_ASSERT_FALSE(m.busy);
+  // READ MULTIPLE: the second block of 4 fails, the first came whole
+  issue(ACMD_SET_MULTIPLE_MODE, 4, 0, LBA);
+  fail_sector = 6;
+  issue(ACMD_READ_MULTIPLE, 8, 1, LBA);
+  TEST_ASSERT_EQUAL_UINT(4 * 512, m.rx_bytes);
+  TEST_ASSERT_EQUAL_MEMORY(img + 512, amiga_rx, 4 * 512);
+  TEST_ASSERT_EQUAL_HEX8(0x40, m.tf[1]);
+  TEST_ASSERT_EQUAL_UINT32(5, tf_lba()); // the first sector of the failed block
+  TEST_ASSERT_EQUAL_HEX8(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR, m.last_status);
+  // READ VERIFY, and block 0 of an RDB image (read on its own path)
+  issue(ACMD_READ_VERIFY_SECTORS, 8, 1, LBA); // sectors 1..5 fine, 6 fails
+  TEST_ASSERT_EQUAL_STRING("TR;TF00;TF00;TF00;TF00;TF00;TF00;TF40;ST91", m.ops);
+  TEST_ASSERT_EQUAL_UINT32(6, tf_lba());
+  fail_sector = 0;
+  issue(ACMD_READ_SECTORS, 1, 0, LBA);
+  TEST_ASSERT_EQUAL_STRING("TR;ST08;TF00;ST10;TF40;ST91", m.ops);
+  TEST_ASSERT_EQUAL_UINT(0, m.rx_bytes);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_struct_sizes);
@@ -650,5 +687,6 @@ int main() {
   RUN_TEST(test_new_command_during_write);
   RUN_TEST(test_new_command_during_read);
   RUN_TEST(test_real_rdb_flags);
+  RUN_TEST(test_read_error);
   return UNITY_END();
 }

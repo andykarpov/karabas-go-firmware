@@ -19,6 +19,8 @@ v2 (`docs/link_v2.md` 5.10). Our changes are marked `karabas`:
   upstream as it is: to turn it on, take `cue_parser.c` and port its FPGA sites too (`WritePacket`,
   `ATA_Packet`, `cdrom_playaudio`, the CDDA poll of `HandleHDD`). With it off a `PACKET` and an
   `IDENTIFY PACKET DEVICE` end with ABRT (MiST answered a non-CD-ROM unit with no cause / 0x02);
+- a failed SD read ends a `READ` / `READ VERIFY` with UNC (0x40, END|IRQ|ERR, before the data of
+  the block, while the drive is BSY so `ide.v` takes the error register); MiST sent zero-padded data;
 - `READ` / `WRITE MULTIPLE` before a `SET MULTIPLE MODE` end with ABRT (MiST looped on blocks of 0);
 - `SendHDFCfg()` does nothing: target 09 has no `CMD_IDE_CFG_WR` (the drives of the core are fixed);
 - no whole card / partition modes (`HDF_CARD*`);

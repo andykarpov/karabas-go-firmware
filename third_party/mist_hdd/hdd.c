@@ -345,6 +345,24 @@ static void AbortCommand(unsigned char unit, unsigned char why)
   }
 }
 
+// karabas: the SD card failed a read: UNC and the end (MiST sent the sectors padded with zeros). Before
+// the data of the block, so the drive is still BSY (no DRQ) and ide.v takes the error register; in LBA
+// mode the task file has the failed sector (CHS: the address the block left)
+static void ReadError(unsigned char unit, unsigned char *tfr, int32_t lba, char lbamode)
+{
+  hdd_log("IDE%d: read error at %ld", unit, (long) lba);
+  unsigned char t[5];
+  memcpy(t, tf_written, sizeof(t));
+  if (lbamode) {
+    t[1] = lba & 0xff;
+    t[2] = (lba >> 8) & 0xff;
+    t[3] = (lba >> 16) & 0xff;
+    t[4] = (tfr[6] & 0xF0) | ((lba >> 24) & 0x0F);
+  }
+  WriteTaskFile(0x40, t[0], t[1], t[2], t[3], t[4]);
+  WriteStatus(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
+}
+
 // karabas: READ / WRITE MULTIPLE before a SET MULTIPLE MODE (or after one with 0): ABRT (MiST looped
 // for ever on blocks of 0 sectors)
 static bool NoMultiple(unsigned char *tfr, unsigned char unit, bool multiple)
@@ -1335,9 +1353,10 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
             FakeRDB(unit,lba);
           else // Adjust flags of a real RDB if present.  Is this necessary? If it worked before it was accidental due to malformed "if"
           {
-            HardFileSeek(&hdf[unit], lba + hdf[unit].offset);
             // read sector into buffer
-            FileReadBlock(&hdf[unit].idxfile->file, sector_buffer);
+            // karabas: a failed seek or read ends the command with UNC
+            if (!HardFileSeek(&hdf[unit], lba + hdf[unit].offset) ||
+                FileReadBlock(&hdf[unit].idxfile->file, sector_buffer) != FR_OK) { ReadError(unit, tfr, lba, lbamode); return; }
 
             // adjust checksum by the difference between old and new flag value
             struct RigidDiskBlock *rdb = (struct RigidDiskBlock *)sector_buffer;
@@ -1357,7 +1376,7 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
         }
         if(blk) // Any blocks left?
         {
-          if (!HardFileSeek(&hdf[unit], lba + hdf[unit].offset)) hdd_log("IDE%d: seek to %ld failed", unit, (long) lba); // karabas: logged
+          if (!HardFileSeek(&hdf[unit], lba + hdf[unit].offset)) { ReadError(unit, tfr, lba, lbamode); return; } // karabas: UNC
 #ifndef SD_NO_DIRECT_MODE
           if (fat_uses_mmc() && !verify) {
             FileReadBlockEx(&hdf[unit].idxfile->file, 0, blk); // NULL enables direct transfer to the FPGA
@@ -1365,7 +1384,10 @@ static inline void ATA_ReadSectors(unsigned char* tfr, unsigned short sector, un
 #endif
             blocks = blk;
             while (blocks) {
-              FileReadBlockEx(&hdf[unit].idxfile->file, sector_buffer, MIN(blocks, SECTOR_BUFFER_SIZE/512));
+              if (FileReadBlockEx(&hdf[unit].idxfile->file, sector_buffer, MIN(blocks, SECTOR_BUFFER_SIZE/512)) != FR_OK) {
+                ReadError(unit, tfr, lba, lbamode); // karabas: UNC (a block is one read: SECTOR_BUFFER_SIZE holds 16 sectors)
+                return;
+              }
               if (!verify) {
 #ifdef HAVE_QSPI
                 if(minimig_v2()) {

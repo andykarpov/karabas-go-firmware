@@ -36,12 +36,12 @@ extern IDXFile sd_image[];                                 // per unit (HARDFILE
 FRESULT IDXOpen(IDXFile *f, const char *name, BYTE mode); // read only when the file or its slot is
 static inline void IDXIndex(IDXFile *f) { (void) f; }
 
-// n sectors at the file position; a short read is padded with zeros
+// n sectors at the file position; a short read is padded with zeros and is an error
 static inline FRESULT FileReadBlockEx(FIL *f, unsigned char *buf, unsigned n) {
   UINT br = 0;
   FRESULT res = f_read(f, buf, n * 512, &br);
   if (br < n * 512) memset(buf + br, 0, n * 512 - br);
-  return res;
+  return res == FR_OK && br < n * 512 ? FR_DISK_ERR : res;
 }
 static inline FRESULT FileReadBlock(FIL *f, unsigned char *buf) { return FileReadBlockEx(f, buf, 1); }
 
