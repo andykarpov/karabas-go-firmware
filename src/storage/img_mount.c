@@ -1,6 +1,7 @@
 #include "main.h"
 #include "img_mount.h"
 #include "file_name.h"
+#include "ide_hdd.h"
 
 // Sector requests of the core come through link_api (link_img_take); img_tick() serves them from
 // the main loop, so a sector transfer never lands in the middle of another sequence on the link.
@@ -37,6 +38,7 @@ static int fdd_chng(uint8_t drive) {
 void img_register_handlers() {
   link_img_begin();
   link_img_on_fdd_chng(fdd_chng);
+  ide_hdd_register();
 }
 
 void img_close_all() {
@@ -45,6 +47,7 @@ void img_close_all() {
     img_dirty[i] = false;
     matrix_drive_mount(i, 0);
   }
+  ide_hdd_close();
   link_img_reset();
 }
 
@@ -58,6 +61,11 @@ static void img_path(uint8_t slot, char *out, size_t size) {
 
 void img_mount(uint8_t slot) {
   if (slot >= MAX_FILE_SLOTS) return;
+  if (ide_hdd_slot(slot)) {
+    // the hard file of an IDE drive of the MiST scheme: the firmware reads it, the core gets no mount
+    ide_hdd_mount(slot);
+    return;
+  }
   core_file_slot_t *fs = &file_slots[slot];
   sd_close(&fs->file); // f_close syncs
   img_dirty[slot] = false;
@@ -232,6 +240,7 @@ static void img_sync_idle() {
 }
 
 void img_tick() {
+  ide_hdd_tick();
   img_log_summary();
   if (!link_img_waiting()) {
     img_sync_idle();

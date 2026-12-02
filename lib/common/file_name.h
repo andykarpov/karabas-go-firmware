@@ -49,6 +49,10 @@ void kg_path_collapse(char *path);
 void kg_path_root(char *dir, size_t size);
 // cuts the path at its last '/': "/games/zx" -> "/games", "/games" -> ""; no '/': unchanged
 void kg_path_parent(char *path);
+// the drive of a running machine got another file (a disk change that resets it, as an HDF change on
+// MiST): a path other than the one mounted before (also "" = ejected, either way), not the first
+// mount after the core started (mounted_before false)
+bool kg_drive_changed(bool mounted_before, const char *old_path, const char *new_path);
 
 #ifdef __cplusplus
 }

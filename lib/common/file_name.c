@@ -152,6 +152,10 @@ void kg_path_root(char *dir, size_t size) {
   dir[len + 1] = '\0';
 }
 
+bool kg_drive_changed(bool mounted_before, const char *old_path, const char *new_path) {
+  return mounted_before && strcmp(old_path, new_path) != 0;
+}
+
 void kg_path_parent(char *path) {
   char *slash = strrchr(path, '/');
   if (slash) *slash = '\0';

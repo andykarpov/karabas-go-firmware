@@ -35,6 +35,11 @@ static uint8_t v2_free[4];                    // PORT: the room of the core as l
 #define V2_CAP_AUX 0x0040
 static void v2_port_put(uint8_t port, uint8_t byte);
 #define T_OSD 0x02
+#define T_HDD 0x09
+#define V2_CAP_HDD 0x0800
+#define HDD_VERSION 1
+static void (*hdd_cb)(void) = NULL;
+static void v2_hdd_hello(void);
 
 static void v2_send(const uint8_t *p, size_t n) {
   link2_xfer(p, n, NULL, 0);
@@ -56,6 +61,7 @@ bool link_has(link_cap_t cap) {
       case LINK_CAP_IMG_WP: return (v2_caps & V2_CAP_IMG_WP) != 0;
       case LINK_CAP_BURST: return true; // every packet is one
       case LINK_CAP_RPC: return (v2_caps & V2_CAP_RPC) != 0;
+      case LINK_CAP_HDD: return (v2_caps & V2_CAP_HDD) != 0;
     }
     return false;
   }
@@ -65,6 +71,7 @@ bool link_has(link_cap_t cap) {
     case LINK_CAP_IMG_WP: return (link_core_caps() & CAPS_IMG_WP) != 0;
     case LINK_CAP_BURST: return link_burst_available();
     case LINK_CAP_RPC: return false;
+    case LINK_CAP_HDD: return false;
   }
   return false;
 }
@@ -108,6 +115,7 @@ bool link_core_hello(void) {
         v2_rpc_services = rx[3] | (rx[4] << 8);
         d_printf("Link v2: RPC version %u, max %u, services %04x", rx[0], rx[1] | (rx[2] << 8), v2_rpc_services); d_println();
       }
+      if (v2_caps & V2_CAP_HDD) v2_hdd_hello();
       return true;
     }
   } while (ms_since(t) < V2_HELLO_MS);
@@ -969,10 +977,14 @@ void link_v2_service(void) {
     pending_hi = rx[1];
   }
   if ((pending_hi & 0x01) && rpc_cb) rpc_cb();
+  if ((pending_hi & 0x02) && hdd_cb) hdd_cb();
   if (pending & 0x01) {
     uint8_t causes;
     v2_read(T_SYS, 0x02, &causes, 1);
-    if (causes & 0x01) { d_println("Link v2: the link of the core restarted"); }
+    if (causes & 0x01) {
+      d_println("Link v2: the link of the core restarted");
+      if (v2_caps & V2_CAP_HDD) v2_hdd_hello(); // its HDD target is off again
+    }
     if (causes & 0x02) {
       uint8_t core_id;
       v2_read(T_SYS, 0x08, &core_id, 1);
@@ -1065,4 +1077,67 @@ bool link_rpc_event(uint8_t svc, uint8_t code, const uint8_t *data, uint16_t len
   v2_read(T_RPC, 0x02, st, sizeof(st));
   if (!(st[0] & 0x02)) return false; // the slot of the core is full
   return rpc_send(0x05, svc, code, data, len);
+}
+
+// ---- HDD (target 09, docs/link_v2.md 5.10): the IDE drive of the MiST scheme ----
+
+#define HDD_ON (V2 && (v2_caps & V2_CAP_HDD))
+
+// HELLO: our version; the core answers its version and raises IRQ bit 9 for its requests from now on
+static void v2_hdd_hello(void) {
+  const uint8_t tx[4] = { T_HDD, 0x01, HDD_VERSION, 0 };
+  uint8_t ver = 0;
+  link2_xfer(tx, sizeof(tx), &ver, 1);
+  d_printf("Link v2: HDD version %u", ver); d_println();
+}
+
+void link_hdd_on_request(void (*cb)(void)) { hdd_cb = cb; }
+
+uint8_t link_hdd_status(void) {
+  if (!HDD_ON) return 0;
+  uint8_t st = 0;
+  v2_read(T_HDD, 0x02, &st, 1);
+  return st;
+}
+
+void link_hdd_tf_read(uint8_t words[16]) {
+  memset(words, 0, 16);
+  if (HDD_ON) v2_read(T_HDD, 0x03, words, 16);
+}
+
+void link_hdd_tf_write(uint8_t addr, const uint8_t *regs, uint8_t n) {
+  if (!HDD_ON || n > 8) return;
+  uint8_t tx[3 + 8] = { T_HDD, 0x04, addr };
+  memcpy(tx + 3, regs, n);
+  v2_send(tx, 3 + n);
+}
+
+void link_hdd_status_write(uint8_t status) {
+  if (!HDD_ON) return;
+  const uint8_t tx[3] = { T_HDD, 0x05, status };
+  v2_send(tx, sizeof(tx));
+}
+
+// the link counts the bytes of a packet up to 2047 (kg_l2_link) and DATA_RD answers up to 1023
+// positions in its 10-bit counter: one sector per packet both ways
+void link_hdd_data_write(const uint8_t *buf, size_t len) {
+  if (!HDD_ON) return;
+  const uint8_t hdr[2] = { T_HDD, 0x06 };
+  while (len > 0) {
+    size_t n = len < LINK_SECTOR_SIZE ? len : LINK_SECTOR_SIZE;
+    link2_xfer2(hdr, sizeof(hdr), buf, n, NULL, 0);
+    buf += n;
+    len -= n;
+  }
+}
+
+void link_hdd_data_read(uint8_t *buf, uint16_t words) {
+  if (!HDD_ON) { memset(buf, 0, (size_t) words * 2); return; }
+  while (words > 0) {
+    uint16_t n = words < LINK_SECTOR_SIZE / 2 ? words : LINK_SECTOR_SIZE / 2;
+    const uint8_t tx[5] = { T_HDD, 0x07, n & 0xFF, n >> 8, 0 };
+    link2_xfer(tx, sizeof(tx), buf, (size_t) n * 2);
+    buf += (size_t) n * 2;
+    words -= n;
+  }
 }

@@ -319,4 +319,5 @@ and the conventions of the code.
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE), except `third_party/mist_hdd` (the IDE handler `hdd.c` of mist-firmware, GPL-3.0-or-later,
+its `LICENSE`): a firmware binary that contains it is GPL-3.

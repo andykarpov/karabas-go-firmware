@@ -193,6 +193,14 @@ void core_send_all()
   }
 }
 
+int core_reset_item(void)
+{
+  for (uint8_t i = 0; i < core.osd_len; i++) {
+    if (core.osd[i].type == CORE_OSD_TYPE_TRIGGER && strncasecmp(core.osd[i].name, "Reset", 5) == 0) return i;
+  }
+  return -1;
+}
+
 void core_trigger(uint8_t pos)
 {
   d_printf("Trigger: %s", core.osd[pos].name);
