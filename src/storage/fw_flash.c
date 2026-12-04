@@ -10,6 +10,7 @@
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 #include "fw_slots.h"
+#include "crc32.h"
 #include "storage/fw_flash.h"
 #include "board/chip.h"
 #include "diag/hang_diag.h"
@@ -61,22 +62,37 @@ static void unpark(void) {
   __sev();
 }
 
-static uint8_t stage(FIL *f) {
-  static fw_hdr_t hdr;
+static fw_hdr_t hdr;
+
+// the image checked from the card before anything else: its header for this board and the crc of
+// its program (a foreign or damaged file is refused with core 1 and the flash untouched)
+static uint8_t check(FIL *f) {
   UINT got;
-  if (f_lseek(f, 0) != FR_OK) return 4;
+  uint32_t size = (uint32_t) f_size(f);
+  if (f_lseek(f, 0) != FR_OK || f_read(f, &hdr, sizeof(hdr), &got) != FR_OK || got != sizeof(hdr)) return FW_ST_IO;
+  if (!fw_hdr_ok(&hdr, HW_ID) || size != FW_HDR_SIZE + hdr.size) return FW_ST_UNFIT;
+  if (f_lseek(f, FW_HDR_SIZE) != FR_OK) return FW_ST_IO;
+  uint32_t crc = KG_CRC32_INIT;
+  for (uint32_t at = 0; at < hdr.size; at += FW_SECTOR) {
+    uint32_t n = hdr.size - at < FW_SECTOR ? hdr.size - at : FW_SECTOR;
+    if (f_read(f, ops.buf, n, &got) != FR_OK || got != n) return FW_ST_IO;
+    crc = kg_crc32_update(crc, ops.buf, n);
+  }
+  return kg_crc32_final(crc) == hdr.crc ? FW_ST_OK : FW_ST_UNFIT;
+}
+
+// the image (checked) into slot B, core 1 parked
+static uint8_t stage(FIL *f) {
+  UINT got;
+  if (f_lseek(f, 0) != FR_OK) return FW_ST_FLASH;
   uint32_t size = (uint32_t) f_size(f);
   for (uint32_t k = 0; k * FW_SECTOR < size; k++) {
     uint32_t len = size - k * FW_SECTOR < FW_SECTOR ? size - k * FW_SECTOR : FW_SECTOR;
-    if (f_read(f, ops.buf, len, &got) != FR_OK || got != len) return 4;
-    if (k == 0) {
-      memcpy(&hdr, ops.buf, sizeof(hdr));
-      if (!fw_hdr_ok(&hdr, HW_ID) || size != FW_HDR_SIZE + hdr.size) return 2;
-    }
+    if (f_read(f, ops.buf, len, &got) != FR_OK || got != len) return FW_ST_FLASH;
     uint32_t irq = save_and_disable_interrupts();
     bool ok = fw_stage_sector(&ops, k, ops.buf, len);
     restore_interrupts(irq);
-    if (!ok) return 4;
+    if (!ok) return FW_ST_FLASH;
     hang_mark(0xF000 | (k & 0xFF));   // APP alive (the watchdog of debug=1)
     hang_feed();
   }
@@ -84,17 +100,23 @@ static uint8_t stage(FIL *f) {
   bool ok = fw_stage_end(&ops, &hdr, HW_ID);
   restore_interrupts(irq);
   hang_feed();
-  if (!ok) return 2;
+  if (!ok) return FW_ST_FLASH;
   d_printf("UPDATE: firmware %.16s staged, %lu bytes", hdr.version, (unsigned long) hdr.size); d_println();
-  return 0;
+  return FW_ST_OK;
 }
 
 uint8_t fw_flash_stage(FIL *f) {
-  if (!slots) return 4;
+  if (!slots) return FW_ST_IO;
   ops.buf = malloc(FW_SECTOR);     // for the staging only (the heap is short)
-  if (!ops.buf) return 4;
-  uint8_t st = park() ? stage(f) : 4;
-  unpark();
+  if (!ops.buf) return FW_ST_IO;
+  uint8_t st = check(f);
+  if (st == FW_ST_OK) {
+    // from here on the board starts again whatever happens (the caller reboots): the firmware
+    // after a park of core 1 is not relied on (the bench 2026-12-05: both cores stopped soon
+    // after one). B gets its header last: a failed staging leaves nothing for the bootloader.
+    st = park() ? stage(f) : FW_ST_FLASH;
+    unpark();
+  }
   free(ops.buf);
   ops.buf = 0;
   return st;

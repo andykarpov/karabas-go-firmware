@@ -10,8 +10,10 @@
 void fw_flash_init(void);
 // the flash has the room of the slots: the boot menu may offer the firmware update (SYS INFO)
 bool fw_flash_slots(void);
-// the image in f (opened, at any position) into slot B; 0 staged, else the RPC status
-// (2 not an image of this board, 4 a read / flash error)
+// the image in f (opened, at any position) into slot B. FW_ST_UNFIT / FW_ST_IO: refused before
+// the flash was touched (the firmware goes on); FW_ST_OK / FW_ST_FLASH: staged / failed while
+// writing: the board must start again (the bootloader copies a staged image, ignores a failed one)
+enum { FW_ST_OK, FW_ST_UNFIT, FW_ST_IO, FW_ST_FLASH };
 uint8_t fw_flash_stage(FIL *f);
 // core 1, every turn of the USB loop (in RAM): parked while fw_flash_stage writes the flash
 void fw_flash_core1_tick(void);

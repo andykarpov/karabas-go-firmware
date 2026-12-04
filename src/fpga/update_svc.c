@@ -15,6 +15,7 @@
 #include "fpga/update_svc.h"
 #include "storage/fw_flash.h"
 #include "board/chip.h"
+#include "hardware/watchdog.h"
 #include "ms_time.h"
 #include "storage/storage.h"
 #include "config.h"
@@ -95,10 +96,14 @@ static uint8_t u_fw_apply(void) {
   if ((uint32_t) f_size(&uf) != total) return ST_ARGS;
   uint8_t st = fw_flash_stage(&uf);
   drop();
-  if (st != 0) return st == 2 ? ST_ARGS : ST_IO;
+  if (st == FW_ST_UNFIT) return ST_ARGS;     // refused before the flash: the firmware goes on
+  if (st == FW_ST_IO) return ST_IO;
+  // staged, or failed while writing: the board starts again after the response (its ~500 ms
+  // through update_svc_tick, the hardware watchdog in case the loop does not get there)
   reboot = true;
   reboot_from = ms_now();
-  return ST_OK;
+  watchdog_enable(3000, true);
+  return st == FW_ST_OK ? ST_OK : ST_IO;
 }
 
 void update_svc_tick(void) {
