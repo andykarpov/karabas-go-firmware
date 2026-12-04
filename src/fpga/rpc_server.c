@@ -26,11 +26,12 @@
 #include "i2c_dev.h"
 #include "storage/storage.h"
 #include "fpga/unicard_svc.h"
+#include "fpga/update_svc.h"
 #include <stdlib.h>
 
-enum { SVC_SYS = 0, SVC_CFG = 1, SVC_CORES = 2, SVC_HID = 3, SVC_UNICARD = 4 };
+enum { SVC_SYS = 0, SVC_CFG = 1, SVC_CORES = 2, SVC_HID = 3, SVC_UNICARD = 4, SVC_UPDATE = 5 };
 enum { ST_OK = 0, ST_UNKNOWN = 1, ST_ARGS = 2, ST_NOT_FOUND = 3, ST_IO = 4, ST_DENIED = 5, ST_BUSY = 6 };
-#define RPC_SERVICES ((1 << SVC_SYS) | (1 << SVC_CFG) | (1 << SVC_CORES) | (1 << SVC_HID) | (1 << SVC_UNICARD))
+#define RPC_SERVICES ((1 << SVC_SYS) | (1 << SVC_CFG) | (1 << SVC_CORES) | (1 << SVC_HID) | (1 << SVC_UNICARD) | (1 << SVC_UPDATE))
 
 static link_rpc_req_t req;
 static uint8_t out[LINK_RPC_MAX];
@@ -317,7 +318,7 @@ static void on_request(void) {
   uint8_t st;
   // the PC has the card (USB mass storage): no file of it is read or written meanwhile
   // msc mode: the card is the PC's; CFG GET reads the copy of karabas.ini kept before (the msc screen)
-  if (msc_active() && ((req.svc == SVC_CFG && req.fn != 0) || req.svc == SVC_CORES || req.svc == SVC_HID || req.svc == SVC_UNICARD)) st = ST_BUSY;
+  if (msc_active() && ((req.svc == SVC_CFG && req.fn != 0) || req.svc == SVC_CORES || req.svc == SVC_HID || req.svc == SVC_UNICARD || req.svc == SVC_UPDATE)) st = ST_BUSY;
   else switch (req.svc) {
     case SVC_SYS: st = sys(req.fn, &n); break;
     case SVC_CFG: st = cfg(req.fn, &n); break;
@@ -326,6 +327,9 @@ static void on_request(void) {
     case SVC_UNICARD:   // XFER: the Unicard ports of the sharpmz core
       if (req.fn != 0) st = ST_UNKNOWN;
       else { n = unicard_svc_xfer(req.data, req.len, out, sizeof(out)); st = ST_OK; }
+      break;
+    case SVC_UPDATE:    // the core updates of the boot menu (a menu core only)
+      st = menu_core() ? update_svc(req.fn, req.data, req.len, out, &n) : ST_DENIED;
       break;
     default: st = ST_UNKNOWN;
   }
