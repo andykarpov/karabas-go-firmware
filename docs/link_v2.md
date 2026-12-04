@@ -322,8 +322,12 @@ Services (`src/fpga/rpc_server.c`; the plan of the menu: karabas-go-core-menu `d
 | | 3 | `LEARN_STATE` | | state, button, last button, seconds left, VID (2), PID (2), mapped (2), held (2), the rule of the last button, the saved file | state: 0 idle, 1 waiting for a pad, 2 / 3 settle / rest, 4 press, 5 release, 6 done, 7 saved, 8 failed; buttons Up Down Left Right A B C X Y Z Start Mode = bits 0..11 |
 | | 4 | `LEARN_DO` | 0 stop, 1 skip, 2 back, 3 save | | |
 | 4 UNICARD | 0 | `XFER` | consumed (2), (port, byte)… | 4 status bytes, data (1..508) | the Unicard MZFREPO ports 50 / 51 of the sharpmz core (karabas-go-core-sharpmz `docs/UNICARD.md`): the writes of the CPU, then the status and what port 51 gives next; consumed = the data bytes the CPU took of the last response (the engine `lib/common/unicard.c` goes back to them). Busy (6) in the USB drive mode |
+| 5 UPDATE | 0 | `BEGIN` | size (4), file name | | the core updates of the boot menu (karabas-go-core-menu `docs/PLAN.md` Ф7, `fpga/update_svc`): opens `/update/<file>.tmp` anew; the file a `.kg` of the card root (`kg_update_core_name_ok`); a file left open is dropped first; args (2) for a bad name, I/O (4) when the free space (the FatFs count, if known) is under size + 1 MB |
+| | 1 | `WRITE` | offset (4), data (1..508) | the bytes written so far (4) | offset at most those bytes (a block sent again after a lost response is written again), offset + length at most the size; not found (3) without `BEGIN` |
+| | 2 | `COMMIT` | backup folder | | the file must have the size of `BEGIN`. The old `/<file>` moves into `/<folder>/` (`backup_YYYY-MM-DD_HH-MM-SS`, named by the core, one per run: the layout of kgff; a file saved there before in the run stays), `backup.json` of the folder is written again (kgff's keys), then the `.tmp` becomes `/<file>`; a failed rename puts the old file back |
+| | 3 | `ABORT` | | | the `.tmp` closed and deleted; another core does the same |
 
-CFG file `0` is `karabas.ini` and CORES, HID are for a menu core only: the boot core, or a core whose HELLO lists CORES. A boot core
+CFG file `0` is `karabas.ini` and CORES, HID, UPDATE are for a menu core only (UPDATE: denied (5) for another core; busy (6) in the USB drive mode): the boot core, or a core whose HELLO lists CORES. A boot core
 with RPC draws the menu itself: the firmware shows no menu, no FT812, and leaves the autoload to it.
 
 ### 5.10 HDD (`09`)

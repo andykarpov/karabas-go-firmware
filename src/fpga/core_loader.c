@@ -1,4 +1,5 @@
 #include "fpga/unicard_svc.h"
+#include "fpga/update_svc.h"
 #include "main.h"
 #include "ui/osd2.h"
 #include "ui/dialog.h"
@@ -880,6 +881,7 @@ void read_core(const char* filename) {
   app_file_loader_core_loaded();
   img_close_all(); // the images of the previous core
   unicard_svc_reset(); // its Unicard file / directory
+  update_svc_reset(); // a core update the boot menu left unfinished
   bk_forget();
   for (uint8_t i=0; i<MAX_FILE_SLOTS; i++) { file_slots[i].is_mounted = false; file_slots[i].readonly = false; }
   eeprom_dirty = 0;
