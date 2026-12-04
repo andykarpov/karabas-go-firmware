@@ -121,6 +121,8 @@ static void btn_run(uint8_t i, uint8_t action) {
       sd1_sync_before_reboot();
       hang_diag_stop();
       matrix_icon(MATRIX_ICON_BOOTSEL); // the bootloader leaves the matrix as it is
+      dialog_notice("Firmware update", "Do not power off the board");
+      ms_delay(100);
       chip_reboot_bootsel();
       break;
     case BTN_ACTION_MSC:

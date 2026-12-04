@@ -120,6 +120,24 @@ void dialog_box(dialog_kind_t kind, const char *title, const char *text) {
   osd_update();
 }
 
+void dialog_notice(const char *title, const char *text) {
+  if (osd2_active()) {
+    ui2_box(title, text, true);
+    ui2_box_popup();
+    return;
+  }
+  osd_clear();
+  osd_logo(0, 0, HW_ID);
+  osd_set_color(OSD_COLOR_YELLOW_I, OSD_COLOR_BLACK);
+  osd_set_pos(0, 5);
+  osd_print(title);
+  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
+  osd_set_pos(0, 6);
+  osd_print(text);
+  osd_update();
+  osd_show_popup(0);
+}
+
 void dialog_box_clear(void) {
   if (osd2_active()) return; // the screen is drawn again after it
   ui_box_clear();
