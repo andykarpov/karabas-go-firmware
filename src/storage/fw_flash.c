@@ -1,12 +1,19 @@
 // lib/common/fw_slots over the pico-sdk flash calls (storage/fw_flash.h). The erase / program run
 // in flash_safe_execute: core 1 (the USB task, running from RAM) is held and the interrupts are off
-// for each sector (~50 ms); the APP task waits that long, the link and the card with it.
+// for each sector (~50 ms); the APP task waits that long, the link and the card with it. Each call
+// makes a helper task on core 1 that deletes itself; APP and USB never block, so the idle task frees
+// it only when APP sleeps a tick after each sector (else ~80 helpers of an image eat the heap). The
+// whole image takes a few seconds; APP marks itself alive per sector (diag/hang_diag).
 #include <string.h>
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 #include "pico/flash.h"
 #include "fw_slots.h"
 #include "storage/fw_flash.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "board/chip.h"
+#include "diag/hang_diag.h"
 #include "config.h"
 #include "main.h"
 
@@ -53,9 +60,14 @@ uint8_t fw_flash_stage(FIL *f) {
     }
     job.len = len;
     if (flash_safe_execute(do_sector, 0, 1000) != PICO_OK || !job.ok) return 4;
+    vTaskDelay(1);
+    hang_mark(0xF000 | (job.k & 0xFF));   // APP alive (the watchdog of debug=1)
   }
   job.hdr = &hdr;
+  int heap = chip_free_heap();
   if (flash_safe_execute(do_end, 0, 1000) != PICO_OK) return 4;
+  vTaskDelay(1);
+  d_printf("UPDATE: free heap %d after the sectors, %d now", heap, chip_free_heap()); d_println();
   if (!job.ok) return 2;
   d_printf("UPDATE: firmware %.16s staged, %lu bytes", hdr.version, (unsigned long) hdr.size); d_println();
   return 0;

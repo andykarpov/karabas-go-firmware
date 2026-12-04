@@ -4,7 +4,7 @@
 // program: VTOR, the stack, the reset vector. Neither A nor B: the bootrom's USB drive (BOOTSEL).
 //
 // It runs on the ROSC: the clocks, the XOSC (slow on some boards) and the PLLs are left to the
-// program (runtime_init_clocks below), nothing of the chip is set up here but
+// program (the runtime_init_* below), nothing of the chip is set up here but
 // the flash calls; no interrupt is enabled. The watchdog scratch registers (the requests of the
 // firmware across a reboot, src/storage/msc.c, src/diag/hang_diag.c) are not touched.
 #include "pico.h"
@@ -25,8 +25,14 @@ static void __attribute__((noreturn)) start(uint32_t vectors) {
   __builtin_unreachable();
 }
 
-// the clocks left as the bootrom leaves them (the ROSC): the program sets them up
+// The chip left as the bootrom leaves it, the program sets it up: no resets of the peripherals
+// (the SDK waits for blocks whose clocks would not run on the ROSC), no clocks (the ROSC), no USB
+// PHY, no pads. Only the flash calls are used here.
+void runtime_init_early_resets(void) {}
+void runtime_init_usb_power_down(void) {}
 void runtime_init_clocks(void) {}
+void runtime_init_post_clock_resets(void) {}
+void runtime_init_rp2040_gpio_ie_disable(void) {}
 
 int main(void) {
   if (fw_boot(&ops)) start(FW_LINK_ADDR);

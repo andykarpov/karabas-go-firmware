@@ -10,6 +10,7 @@
 static uint8_t *flash;
 static long budget;      // ops left before the cut; < 0: none
 static long ops;
+static int bad_a;        // a flash gone bad: the programs of slot A write wrong bytes
 static jmp_buf cut;
 
 static const uint8_t *f_read(uint32_t ofs) { return flash + ofs; }
@@ -29,7 +30,7 @@ static void f_program(uint32_t ofs, const uint8_t *d, uint32_t len) {
   ops++;
   uint32_t n = len;
   if (budget == 0) n = len / 2;
-  for (uint32_t i = 0; i < n; i++) flash[ofs + i] &= d[i];
+  for (uint32_t i = 0; i < n; i++) flash[ofs + i] &= d[i] ^ (bad_a && ofs >= FW_SLOT_A && ofs < FW_SLOT_B ? 0x10 : 0);
   if (budget == 0) longjmp(cut, 1);
   if (budget > 0) budget--;
 }
@@ -64,6 +65,7 @@ void setUp() {
   memset(flash, 0xFF, FLASH_END);
   budget = -1;
   ops = 0;
+  bad_a = 0;
   put_a(img_old, len_old);
 }
 void tearDown() {}
@@ -173,6 +175,19 @@ static void test_shorter() {
   free(img);
 }
 
+// slot A cannot be written: no start (the bootrom's drive), B still waits; the next start, the
+// flash good again, copies it
+static void test_copy_fails() {
+  TEST_ASSERT_TRUE(stage(img_new, len_new, 3));
+  bad_a = 1;
+  TEST_ASSERT_FALSE(fw_boot(&fo));
+  TEST_ASSERT_TRUE(b_waits());
+  bad_a = 0;
+  TEST_ASSERT_TRUE(fw_boot(&fo));
+  TEST_ASSERT_TRUE(a_is(img_new, len_new));
+  TEST_ASSERT_FALSE(b_waits());
+}
+
 int main() {
   flash = malloc(FLASH_END);
   img_old = make_image(3, "26120400", 20000 + 3, 1, &len_old);
@@ -187,5 +202,6 @@ int main() {
   RUN_TEST(test_cut_while_staging);
   RUN_TEST(test_cut_while_copying);
   RUN_TEST(test_shorter);
+  RUN_TEST(test_copy_fails);
   return UNITY_END();
 }

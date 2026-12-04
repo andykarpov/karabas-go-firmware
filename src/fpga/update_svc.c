@@ -60,7 +60,8 @@ static uint8_t open_tmp(const char *name, uint32_t size) {
   snprintf(file, sizeof(file), "%s", name);
   char tmp[48];
   tmp_path(tmp, sizeof(tmp));
-  if (!sd_open(&uf, tmp, FA_WRITE | FA_CREATE_ALWAYS)) { file[0] = 0; return ST_IO; }
+  // FA_READ: FW_APPLY reads the image back
+  if (!sd_open(&uf, tmp, FA_READ | FA_WRITE | FA_CREATE_ALWAYS)) { file[0] = 0; return ST_IO; }
   total = size;
   d_printf("UPDATE: %s, %lu bytes", file, (unsigned long) size); d_println();
   return ST_OK;

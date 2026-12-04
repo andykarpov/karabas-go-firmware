@@ -74,11 +74,11 @@ bool fw_boot(const fw_flash_ops_t *f) {
     read_hdr(f, FW_SLOT_A, &a);
     // A is B already (a power cut after the copy, before B was erased): no copy again
     bool done = memcmp(&a, &b, sizeof(a)) == 0 && fw_slot_crc(f, FW_SLOT_A, a.size) == a.crc;
-    if (!done && fw_slot_crc(f, FW_SLOT_B, b.size) == b.crc) {
-      for (int tries = 0; tries < 3 && !done; tries++) done = copy_b_to_a(f, &b);
-    }
-    // copied, or B is bad: B no longer waits (a failed copy leaves A without a header)
-    f->erase(FW_SLOT_B, FW_SECTOR);
+    bool b_good = done || fw_slot_crc(f, FW_SLOT_B, b.size) == b.crc;
+    for (int tries = 0; tries < 3 && !done && b_good; tries++) done = copy_b_to_a(f, &b);
+    // copied, or B is bad: B no longer waits. A copy failed three times (A has no header, the
+    // bootrom's drive comes up) leaves B waiting: the next start tries again.
+    if (done || !b_good) f->erase(FW_SLOT_B, FW_SECTOR);
   }
   read_hdr(f, FW_SLOT_A, &a);
   return fw_hdr_ok(&a, 0);
