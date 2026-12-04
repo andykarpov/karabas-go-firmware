@@ -108,8 +108,10 @@ static void write_manifest(const char *folder) {
   f_close(&f);
 }
 
-// COMMIT backup folder: the old /<file> into /<folder>/ (unless an earlier commit of this run put it
-// there: that one is the file as it was before the run), backup.json, the .tmp as /<file>
+// COMMIT backup folder: the old /<file> out of the way, the .tmp as /<file>, then backup.json. The
+// old file goes into /<folder>/, or, when an earlier commit of this run saved it there already (that
+// one is the file as it was before the run), to /update/<file>.old, deleted after the swap. Between
+// the two renames (metadata only) the card has no /<file>; a failed second one puts the old back.
 static uint8_t u_commit(const uint8_t *d, uint16_t len) {
   if (!file[0]) return ST_NOT_FOUND;
   if (len < 2 || d[len - 1] != 0) return ST_ARGS;
@@ -120,25 +122,30 @@ static uint8_t u_commit(const uint8_t *d, uint16_t len) {
   char tmp[48], core_path[40], saved[80];
   tmp_path(tmp, sizeof(tmp));
   snprintf(core_path, sizeof(core_path), "/%s", file);
-  snprintf(saved, sizeof(saved), "/%s/%s", folder, file);
-  bool moved = false;
+  const char *old = 0;      // where the old file went, 0: there was none
   FILINFO fi;
   if (f_stat(core_path, &fi) == FR_OK) {
     char dir[40];
     snprintf(dir, sizeof(dir), "/%s", folder);
     FRESULT r = f_mkdir(dir);
     if (r != FR_OK && r != FR_EXIST) { drop(); return ST_IO; }
-    if (f_stat(saved, &fi) == FR_OK) r = f_unlink(core_path);   // saved before in this run
-    else { r = f_rename(core_path, saved); moved = r == FR_OK; }
-    if (r != FR_OK) { drop(); return ST_IO; }
-    write_manifest(folder);
+    snprintf(saved, sizeof(saved), "/%s/%s", folder, file);
+    if (f_stat(saved, &fi) == FR_OK) {   // saved before in this run
+      snprintf(saved, sizeof(saved), UPDATE_DIR "/%s.old", file);
+      f_unlink(saved);
+    }
+    if (f_rename(core_path, saved) != FR_OK) { drop(); return ST_IO; }
+    old = saved;
   }
   if (f_rename(tmp, core_path) != FR_OK) {
-    if (moved) f_rename(saved, core_path);
+    if (old) f_rename(old, core_path);
     drop();
     return ST_IO;
   }
-  d_printf("UPDATE: %s installed%s", file, moved ? ", the old one in the backup" : ""); d_println();
+  bool backed_up = old && strncmp(old, UPDATE_DIR "/", sizeof(UPDATE_DIR)) != 0;
+  if (old && !backed_up) f_unlink(old);
+  if (backed_up) write_manifest(folder);
+  d_printf("UPDATE: %s installed%s", file, backed_up ? ", the old one in the backup" : ""); d_println();
   file[0] = 0;
   return ST_OK;
 }
