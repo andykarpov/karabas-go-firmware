@@ -48,11 +48,13 @@ typedef struct {
 } fw_hdr_t;
 
 // the flash: offsets from its start; read gives the bytes (XIP), erase whole sectors, program
-// whole pages from RAM
+// whole pages from RAM; buf: FW_SECTOR bytes of RAM for a sector on its way (the firmware
+// allocates it while staging only: its heap has no 4 KB to spare for good)
 typedef struct {
   const uint8_t *(*read)(uint32_t ofs);
   void (*erase)(uint32_t ofs, uint32_t len);
   void (*program)(uint32_t ofs, const uint8_t *data, uint32_t len);
+  uint8_t *buf;
 } fw_flash_ops_t;
 
 // a header fit for this layout; hw_id 0: any board
@@ -68,6 +70,7 @@ bool fw_boot(const fw_flash_ops_t *f);
 // The firmware staging an image into B, a sector at a time (image bytes k * FW_SECTOR..., the last
 // one shorter); the header page of sector 0 is kept back until fw_stage_end, which checks the
 // program and writes it. false: the image is not fit (B left without a valid header).
+// data may be f->buf itself
 bool fw_stage_sector(const fw_flash_ops_t *f, uint32_t k, const uint8_t *data, uint32_t len);
 bool fw_stage_end(const fw_flash_ops_t *f, const fw_hdr_t *h, uint8_t hw_id);
 

@@ -34,7 +34,8 @@ static void f_program(uint32_t ofs, const uint8_t *d, uint32_t len) {
   if (budget == 0) longjmp(cut, 1);
   if (budget > 0) budget--;
 }
-static const fw_flash_ops_t fo = { f_read, f_erase, f_program };
+static uint8_t sector_buf[FW_SECTOR];
+static const fw_flash_ops_t fo = { f_read, f_erase, f_program, sector_buf };
 
 static uint8_t *img_old, *img_new;      // whole images: the header page and the program
 static uint32_t len_old, len_new;

@@ -22,6 +22,9 @@ void hang_diag_start();    // with debug=1: the watchdog and its task
 void hang_diag_halt(const char *msg); // halt(): keeps its message (a literal) for the next boot
 void hang_diag_stop();     // before a reboot into BOOTSEL: the bootloader must not be reset
 void hang_mark(uint16_t where); // APP only: (tick << 8) | step
+// the watchdog fed by APP itself: a long run with its interrupts off for most of the time (the
+// firmware written into the flash) loses the FreeRTOS ticks the watchdog task sleeps on
+void hang_feed(void);
 void hang_step(uint8_t step);    // APP only: a step inside the current tick
 void hang_beat_core1();          // the USB loop on core1
 void hang_lock_wait(uint8_t lock);

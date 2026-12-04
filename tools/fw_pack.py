@@ -4,7 +4,7 @@
   <out>.kgfw  the image of slot A: the header page (fw_hdr_t) and the program; the boot menu
               downloads it (Setup > Updates, RPC UPDATE FW_APPLY)
   <out>.uf2   all of the flash for BOOTSEL / kgff: the bootloader at 0, the image in slot A, and
-              a page of zeros at slot B (no header there: no older update waits)
+              a sector of zeros at slot B (no header there: no older update waits)
 
   fw_pack.py --boot kg_boot.bin --app karabas_go.bin --hw 1 --version 26120501 --out build/karabas_go
 """
@@ -36,10 +36,13 @@ def header(hw, version, prog):
 
 
 def uf2(pieces):
-    """pieces: (flash offset, bytes); 256-byte blocks, one numbering for all"""
+    """pieces: (flash offset of a sector, bytes); 256-byte blocks, one numbering for all. Every
+    piece is filled up to whole 4 KB sectors: the bootrom erases a sector for each block of a
+    sector it gets only in part (the bench, 2026-12-05: only the last page of each was left)"""
     blocks = []
     for ofs, data in pieces:
-        data = data + b"\xff" * (-len(data) % 256)
+        assert ofs % 4096 == 0
+        data = data + b"\xff" * (-len(data) % 4096)
         for i in range(0, len(data), 256):
             blocks.append((XIP_BASE + ofs + i, data[i:i + 256]))
     out = bytearray()
@@ -71,7 +74,7 @@ def main():
         sys.exit(f"fw_pack: {o.app} is not linked at 0x{LINK_ADDR:08x} (reset 0x{reset:08x})")
     image = header(o.hw, o.version, prog) + prog
     open(o.out + ".kgfw", "wb").write(image)
-    open(o.out + ".uf2", "wb").write(uf2([(0, boot), (SLOT_A, image), (SLOT_B, bytes(256))]))
+    open(o.out + ".uf2", "wb").write(uf2([(0, boot), (SLOT_A, image), (SLOT_B, bytes(4096))]))
 
 
 if __name__ == "__main__":

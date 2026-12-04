@@ -287,6 +287,7 @@ static void __not_in_flash_func(usb_host_loop)()
 {
   diag_loop_core1();
   hang_beat_core1();
+  fw_flash_core1_tick();
   usb_diag_tick();
   hub_watch_tick();
   // timeout 0: on OPT_OS_FREERTOS tuh_task() would block on its queue after the last event

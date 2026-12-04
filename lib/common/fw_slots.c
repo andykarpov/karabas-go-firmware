@@ -2,8 +2,6 @@
 #include "crc32.h"
 #include "fw_slots.h"
 
-static uint8_t buf[FW_SECTOR];    // a sector on its way (program takes RAM only)
-
 static uint32_t hdr_crc(const fw_hdr_t *h) {
   return kg_crc32_final(kg_crc32_update(KG_CRC32_INIT, (const uint8_t *) h, offsetof(fw_hdr_t, hdr_crc)));
 }
@@ -37,19 +35,19 @@ uint32_t fw_slot_crc(const fw_flash_ops_t *f, uint32_t slot, uint32_t size) {
 
 static void read_hdr(const fw_flash_ops_t *f, uint32_t slot, fw_hdr_t *h) { memcpy(h, f->read(slot), sizeof(*h)); }
 
-// len bytes of buf from..len programmed at ofs (a sector start), the last page filled with 0xFF
+// len bytes of f->buf from..len programmed at ofs (a sector start), the last page filled with 0xFF
 static void program_sector(const fw_flash_ops_t *f, uint32_t ofs, uint32_t from, uint32_t len) {
   uint32_t end = (len + FW_PAGE - 1) & ~(FW_PAGE - 1);
-  memset(buf + len, 0xFF, end - len);
+  memset(f->buf + len, 0xFF, end - len);
   f->erase(ofs, FW_SECTOR);
-  if (end > from) f->program(ofs + from, buf + from, end - from);
+  if (end > from) f->program(ofs + from, f->buf + from, end - from);
 }
 
 // the header page of a slot written from h (the rest of the page 0xFF)
 static void program_hdr(const fw_flash_ops_t *f, uint32_t slot, const fw_hdr_t *h) {
-  memset(buf, 0xFF, FW_PAGE);
-  memcpy(buf, h, sizeof(*h));
-  f->program(slot, buf, FW_PAGE);
+  memset(f->buf, 0xFF, FW_PAGE);
+  memcpy(f->buf, h, sizeof(*h));
+  f->program(slot, f->buf, FW_PAGE);
 }
 
 // B into A, A's header page last; true: A checked
@@ -57,7 +55,7 @@ static bool copy_b_to_a(const fw_flash_ops_t *f, const fw_hdr_t *h) {
   uint32_t total = FW_HDR_SIZE + h->size;
   for (uint32_t at = 0; at < total; at += FW_SECTOR) {
     uint32_t n = total - at < FW_SECTOR ? total - at : FW_SECTOR;
-    memcpy(buf, f->read(FW_SLOT_B + at), n);
+    memcpy(f->buf, f->read(FW_SLOT_B + at), n);
     program_sector(f, FW_SLOT_A + at, at == 0 ? FW_HDR_SIZE : 0, n);
   }
   if (fw_slot_crc(f, FW_SLOT_A, h->size) != h->crc) return false;
@@ -87,7 +85,7 @@ bool fw_boot(const fw_flash_ops_t *f) {
 bool fw_stage_sector(const fw_flash_ops_t *f, uint32_t k, const uint8_t *data, uint32_t len) {
   if (len == 0 || len > FW_SECTOR || (k == 0 && len < FW_HDR_SIZE)) return false;
   if ((uint64_t) k * FW_SECTOR + len > FW_SLOT_SIZE) return false;
-  memcpy(buf, data, len);
+  memmove(f->buf, data, len);
   program_sector(f, FW_SLOT_B + k * FW_SECTOR, k == 0 ? FW_HDR_SIZE : 0, len);
   return true;
 }

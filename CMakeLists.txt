@@ -102,7 +102,6 @@ function(karabas_firmware target hw_id)
     hardware_clocks
     # the slots of the firmware update (storage/fw_flash)
     hardware_flash
-    pico_flash
     tinyusb_device
     tinyusb_host
     tinyusb_pico_pio_usb
@@ -123,19 +122,26 @@ function(karabas_firmware target hw_id)
   if (NOT ver)
     set(ver DEVBUILD)
   endif()
-  add_dependencies(${target} kg_boot)
-  add_custom_command(TARGET ${target} POST_BUILD
+  # its own step, made again when the program or the bootloader is linked again (a POST_BUILD of
+  # the program kept an old bootloader in the uf2 when only boot/ changed, the bench 2026-12-05)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/${target})
+  add_custom_command(OUTPUT ${out}.uf2 ${out}.kgfw
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/tools/fw_pack.py
       --boot $<TARGET_FILE_DIR:kg_boot>/kg_boot.bin --app $<TARGET_FILE_DIR:${target}>/${target}.bin
-      --hw ${hw_id} --version ${ver} --out $<TARGET_FILE_DIR:${target}>/${target}
+      --hw ${hw_id} --version ${ver} --out ${out}
+    DEPENDS ${target} kg_boot ${CMAKE_CURRENT_LIST_DIR}/tools/fw_pack.py
     VERBATIM)
+  add_custom_target(${target}_pack ALL DEPENDS ${out}.uf2 ${out}.kgfw)
 endfunction()
 
 # The bootloader of the slots (boot/main.c): one for all boards, at the start of the flash
 add_executable(kg_boot boot/main.c lib/common/fw_slots.c lib/common/crc32.c)
 target_include_directories(kg_boot PRIVATE ${CMAKE_CURRENT_LIST_DIR}/lib/common)
 target_compile_options(kg_boot PRIVATE -Wall -Os)
-target_compile_definitions(kg_boot PRIVATE PICO_TIME_DEFAULT_ALARM_POOL_DISABLED=1)
+# the 25Q128 as in the program: flash_range_erase hard_asserts the end against it (with the 2 MB of
+# the pico board file the bootloader stopped at the erase of slot B, the bench 2026-12-05)
+target_compile_definitions(kg_boot PRIVATE PICO_TIME_DEFAULT_ALARM_POOL_DISABLED=1
+  PICO_FLASH_SIZE_BYTES=16777216)
 target_link_libraries(kg_boot PRIVATE pico_stdlib hardware_flash pico_bootrom)
 pico_enable_stdio_usb(kg_boot 0)
 pico_enable_stdio_uart(kg_boot 0)

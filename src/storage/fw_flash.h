@@ -13,3 +13,5 @@ bool fw_flash_slots(void);
 // the image in f (opened, at any position) into slot B; 0 staged, else the RPC status
 // (2 not an image of this board, 4 a read / flash error)
 uint8_t fw_flash_stage(FIL *f);
+// core 1, every turn of the USB loop (in RAM): parked while fw_flash_stage writes the flash
+void fw_flash_core1_tick(void);

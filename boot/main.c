@@ -10,13 +10,21 @@
 #include "pico.h"
 #include "hardware/flash.h"
 #include "hardware/structs/scb.h"
+#include "hardware/structs/watchdog.h"
+#include "hardware/regs/watchdog.h"
 #include "pico/bootrom.h"
 #include "fw_slots.h"
+
+// flash_range_erase / _program hard_assert the end of a range against PICO_FLASH_SIZE_BYTES
+#if !defined(PICO_FLASH_SIZE_BYTES) || PICO_FLASH_SIZE_BYTES < FW_FLASH_SIZE
+#error "PICO_FLASH_SIZE_BYTES of the bootloader must cover the slots (CMakeLists.txt kg_boot)"
+#endif
 
 static const uint8_t *f_read(uint32_t ofs) { return (const uint8_t *) (XIP_BASE + ofs); }
 static void f_erase(uint32_t ofs, uint32_t len) { flash_range_erase(ofs, len); }
 static void f_program(uint32_t ofs, const uint8_t *data, uint32_t len) { flash_range_program(ofs, data, len); }
-static const fw_flash_ops_t ops = { f_read, f_erase, f_program };
+static uint8_t buf[FW_SECTOR];
+static const fw_flash_ops_t ops = { f_read, f_erase, f_program, buf };
 
 static void __attribute__((noreturn)) start(uint32_t vectors) {
   const uint32_t *v = (const uint32_t *) vectors;
@@ -35,6 +43,9 @@ void runtime_init_post_clock_resets(void) {}
 void runtime_init_rp2040_gpio_ie_disable(void) {}
 
 int main(void) {
+  // the watchdog of the firmware (diag/hang_diag, 1.5 s) may still run after its reboot: a copy
+  // takes seconds on the ROSC (the program enables it again; the scratch registers stay)
+  hw_clear_bits(&watchdog_hw->ctrl, WATCHDOG_CTRL_ENABLE_BITS);
   if (fw_boot(&ops)) start(FW_LINK_ADDR);
   reset_usb_boot(0, 0);
   for (;;) {}
