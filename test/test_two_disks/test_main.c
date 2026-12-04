@@ -41,21 +41,24 @@ static void test_big_media() {
   TEST_ASSERT_EQUAL(TD_SVC, rd(TD_SVC_LBA, &l));
 }
 
-// the latch, as the emulator of the core has it (o3sd2): armed by the first read of the service
-// sector, per medium, writes only, lifted by the next read of the service sector
+// the latch, as the emulator of the core has it (o3sd2): set by every change but the first mount of
+// the image / the first card found since the core was loaded, per medium, writes only, lifted by a
+// read of the service sector
 static void test_latch() {
   uint32_t l;
   td_reset(&s);
-  td_img_changed(&s, 100, false);
+  td_img_changed(&s, 100, false);                      // the first mount, the first card: no latch
   td_sd2_changed(&s, 100);
-  td_img_changed(&s, 200, false);                      // changes before the first read: no latch
-  TEST_ASSERT_EQUAL(TD_IMG, wr(5, &l));
+  TEST_ASSERT_EQUAL(TD_IMG, wr(5, &l));                // software that never reads the service sector writes
   TEST_ASSERT_EQUAL(TD_SD2, wr(TD_SD2_BASE + 5, &l));
-  td_service(&s, svc);                                 // armed
-  td_img_changed(&s, 300, false);
-  TEST_ASSERT_EQUAL(TD_FAIL, wr(5, &l));               // the image changed: no writes to it
+  td_img_changed(&s, 200, false);                      // a change, the service sector never read: latched
+  TEST_ASSERT_EQUAL(TD_FAIL, wr(5, &l));               // (the 2026-12-04 bench: an old program wrote its FAT on the new image)
   TEST_ASSERT_EQUAL(TD_IMG, rd(5, &l));                // reads go on
   TEST_ASSERT_EQUAL(TD_SD2, wr(TD_SD2_BASE + 5, &l));  // the other medium is not latched
+  td_service(&s, svc);
+  TEST_ASSERT_EQUAL(TD_IMG, wr(5, &l));
+  td_img_changed(&s, 300, false);
+  TEST_ASSERT_EQUAL(TD_FAIL, wr(5, &l));
   td_service(&s, svc);
   TEST_ASSERT_EQUAL(TD_IMG, wr(5, &l));
   td_sd2_changed(&s, 0);                               // the card is gone, then back
@@ -70,6 +73,10 @@ static void test_latch() {
   td_reset(&s);                                        // a core load forgets all
   td_img_changed(&s, 300, false);
   TEST_ASSERT_EQUAL(TD_IMG, wr(5, &l));
+  td_reset(&s);                                        // no card at the load, one found later: its first, no latch
+  td_img_changed(&s, 300, false);
+  td_sd2_changed(&s, 100);
+  TEST_ASSERT_EQUAL(TD_SD2, wr(TD_SD2_BASE + 5, &l));
 }
 
 // the bytes, the same as sdk/os/include/os/sd2svc.h of the core and its emulator

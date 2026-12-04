@@ -11,9 +11,10 @@
 // eject for the core, only a counter in the service sector.
 //
 // The write latch: after a change of a medium, writes to it fail until the core reads the service
-// sector, so the data of the old medium never goes to the new one. It is armed by the first read
-// of the service sector since the core was loaded (software that does not know the mode is not
-// stopped), and it outlives a reset of the machine (the core's own, the MCU does not see it).
+// sector, so the data of the old medium never goes to the new one. Every change sets it but the
+// first mount of the image and the first card found since the core was loaded: software that does
+// not know the mode writes until a medium changes, then gets errors (it would write the old medium's
+// data to the new one). It outlives a reset of the machine (the core's own, the MCU does not see it).
 //
 // Pure C: the firmware does the I/O (storage/img_mount.c), test/test_two_disks checks this part.
 
@@ -44,11 +45,10 @@ typedef struct {
   uint32_t sd2_sectors;  // 0: no card
   uint32_t sd2_changes;
   bool img_wp, sd2_wp;
-  bool armed;            // the service sector was read since the core was loaded
   bool img_latch, sd2_latch;
 } td_state_t;
 
-// the core is loaded: no media, nothing counted, the latch not armed
+// the core is loaded: no media, nothing counted, no latch
 void td_reset(td_state_t *s);
 // an image was mounted (sectors > 0) or ejected (0); counted even if the size is the same
 void td_img_changed(td_state_t *s, uint32_t sectors, bool wp);
@@ -56,7 +56,7 @@ void td_img_changed(td_state_t *s, uint32_t sectors, bool wp);
 void td_sd2_changed(td_state_t *s, uint32_t sectors);
 // where one sector request goes; *local: the sector on the image / card
 td_target_t td_route(const td_state_t *s, uint32_t lba, bool write, uint32_t *local);
-// the service sector (512 bytes); reading it lifts both latches and arms them
+// the service sector (512 bytes); reading it lifts both latches
 void td_service(td_state_t *s, uint8_t out[512]);
 
 #ifdef __cplusplus

@@ -9,16 +9,14 @@ void td_reset(td_state_t *s) {
 void td_img_changed(td_state_t *s, uint32_t sectors, bool wp) {
   s->img_sectors = sectors;
   s->img_wp = sectors && wp;
-  s->img_changes++;
-  if (s->armed) s->img_latch = true;
+  if (s->img_changes++) s->img_latch = true; // not at its first mount since the core was loaded
 }
 
 void td_sd2_changed(td_state_t *s, uint32_t sectors) {
   // the card's own sectors end below the service sector
   if (sectors > TD_SVC_LBA - TD_SD2_BASE) sectors = TD_SVC_LBA - TD_SD2_BASE;
   s->sd2_sectors = sectors;
-  s->sd2_changes++;
-  if (s->armed) s->sd2_latch = true;
+  if (s->sd2_changes++) s->sd2_latch = true; // not when the first card is found
 }
 
 td_target_t td_route(const td_state_t *s, uint32_t lba, bool write, uint32_t *local) {
@@ -53,6 +51,5 @@ void td_service(td_state_t *s, uint8_t out[512]) {
   put32(out + 20, s->sd2_changes);
   out[24] = s->img_wp;
   out[25] = s->sd2_wp;
-  s->armed = true;
   s->img_latch = s->sd2_latch = false;
 }
