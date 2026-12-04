@@ -275,6 +275,24 @@ A frame used to get lost on the link now and then (on Mini G: chip select spikes
 
 The firmware sends the sector data of a read as one burst when the core has burst caps, as classic frames otherwise (and for whatever a burst did not send). The core checks the sum either way and passes a sector on only when it is complete and right. The data of a write request does not fit the reply queue of `mcu.vhd` (512 entries) together with the request, so the core queues it while the queue has room. A short last sector of a read is padded with zeros.
 
+#### Two disks in one slot (kgo2 F item flag `sd2`)
+
+An `F` item with the flag `sd2` (`KG2_ITEM_SD2`, `"sd2": true` in core.json; one slot per core) gives the core the image of the slot and the whole second SD card as one device. The firmware sends its size once, when the core loads: `FFFFFFFF` sectors, not write protected. Requests go by sector number (`lib/common/two_disks.h`):
+
+| sectors | |
+|---|---|
+| `00000000`–`7FFFFFFF` | the image of the slot |
+| `80000000`–`FFFFFFFD` | the second SD card: its sector n is `80000000 + n` |
+| `FFFFFFFE` | the service sector, read only |
+| `FFFFFFFF` | none: an error |
+
+- **The service sector** (big-endian): `MVD2` (4 bytes), version 1 (2), the valid bytes 26 (2), the image's sectors (4, 0 = none), its change count (4), the card's sectors (4, 0 = no card), its change count (4), the image write protected (1), the card write protected (1, always 0), zeros up to 512.
+- **Changes.** Mounting or ejecting the image adds 1 to its count; the core gets no size frames for it. The card has no detect line: while no request waits, the firmware looks for a card (none) or reads its CID (a card) once a second, and at once after a failed transfer; a card found, gone or another CID adds 1 to the card's count.
+- **The write latch.** After a change, writes to that medium end with an error until the core reads the service sector. The first read of the service sector since the core loaded arms it, so software that does not know the mode is never stopped. A reset of the machine does not clear it (the MCU does not see one).
+- An error also for: a sector past the end of the medium, a missing medium, a write to the service sector, a write to a write protected image (the service sector tells why). The data of a write is pulled and a read gets a sector (zeros) in every case, so the link stays in step.
+- `AT+KARABAS=sd2test` works with such a core loaded too.
+- Firmware without this mode reads the slot as a plain image (the flag is a reserved bit for it); a core file without the flag gets the plain image from this firmware.
+
 ### Backup RAM (`.sav`, cores with caps bit 3)
 
 The battery RAM of a cartridge (NES and the like) is kept in a file next to the games. The core decides its size (only it knows the rules of the mapper) and asks for the file after a game is loaded; the firmware does not parse the game. The file is a raw dump of the backup RAM, as MiSTer and the emulators keep it.

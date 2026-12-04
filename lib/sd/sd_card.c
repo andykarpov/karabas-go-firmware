@@ -313,6 +313,22 @@ uint32_t sd_card_sectors(sd_card_t *c) {
   }
 }
 
+bool sd_card_answers(const sd_spi_bus_t *bus) {
+  sd_card_t c = { 0 };
+  c.bus = bus;
+  bus->clock(bus->ctx, INIT_HZ);
+  uint8_t ff[10];
+  for (int i = 0; i < 10; i++) ff[i] = 0xFF;
+  bus->acquire(bus->ctx);
+  cs(&c, false);
+  send(&c, ff, sizeof(ff));
+  cs(&c, true);
+  send1(&c, 0xFF);
+  bool ok = command(&c, CMD0, 0) == R1_IDLE;
+  stop(&c);
+  return ok;
+}
+
 bool sd_card_cid(sd_card_t *c, uint8_t cid[16]) {
   return read_register(c, CMD10, cid, SD_ERR_CMD10);
 }

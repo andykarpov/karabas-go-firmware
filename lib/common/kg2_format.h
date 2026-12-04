@@ -47,6 +47,7 @@ enum {
 #define KG2_ITEM_READONLY 0x02 // F: the image without writes
 #define KG2_ITEM_AUTOLOAD 0x04 // FL: the file goes to the core at its start
 #define KG2_ITEM_RADIO 0x08    // S: one row per option, each with its own hotkey
+#define KG2_ITEM_SD2 0x10      // F: two disks in the slot, the image and the second SD card (two_disks.h)
 
 #define KG2_LOADER_AUTOLOAD 0x01
 

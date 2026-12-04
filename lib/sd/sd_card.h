@@ -53,6 +53,9 @@ typedef struct {
 
 // the card started at 400 kHz, then run at hz
 bool sd_card_begin(sd_card_t *card, const sd_spi_bus_t *bus, uint32_t hz);
+// one CMD0 at the init clock: does a card answer? Under a millisecond either way (sd_card_begin
+// tries for INIT_MS without a card). It puts a card into idle: sd_card_begin next.
+bool sd_card_answers(const sd_spi_bus_t *bus);
 bool sd_card_read(sd_card_t *card, uint32_t sector, uint8_t *dst, uint32_t count);
 bool sd_card_write(sd_card_t *card, uint32_t sector, const uint8_t *src, uint32_t count);
 // ends an open multiple sector transfer and waits for the card

@@ -13,6 +13,11 @@ extern "C" {
 
 bool sd2_begin();                 // sets the card up (again)
 uint32_t sd2_sector_count();
+bool sd2_cid(uint8_t cid[16]);    // the card's CID: false if it does not answer
+bool sd2_answers();               // a card is in the slot (one CMD0, under 1 ms; then sd2_begin)
+// one try, no setup again (a core request must not wait INIT_MS for a card that is gone)
+bool sd2_read_once(uint32_t sector, uint8_t *dst, uint32_t count);
+bool sd2_write_once(uint32_t sector, const uint8_t *src, uint32_t count);
 bool sd2_read(uint32_t sector, uint8_t *dst, uint32_t count); // a failure: set up again, one more try
 bool sd2_write(uint32_t sector, const uint8_t *src, uint32_t count);
 void sd2_sync();

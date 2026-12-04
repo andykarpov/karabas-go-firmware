@@ -41,6 +41,14 @@ uint32_t sd2_sector_count() {
   return sd_card_sectors(&sd2);
 }
 
+bool sd2_cid(uint8_t cid[16]) {
+  return sd_card_cid(&sd2, cid);
+}
+
+bool sd2_answers() {
+  return sd_card_answers(&sd2_bus);
+}
+
 static bool read_once(uint32_t sector, uint8_t *dst, uint32_t count) {
   return sd_card_read(&sd2, sector, dst, count);
 }
@@ -59,6 +67,14 @@ static bool recover(const char *op, uint32_t sector, uint32_t count) {
   d_printf("SD2: init failed, error 0x%02X data 0x%lX", sd_card_error(&sd2), (unsigned long) sd_card_error_data(&sd2));
   d_println();
   return false;
+}
+
+bool sd2_read_once(uint32_t sector, uint8_t *dst, uint32_t count) {
+  return read_once(sector, dst, count);
+}
+
+bool sd2_write_once(uint32_t sector, const uint8_t *src, uint32_t count) {
+  return write_once(sector, src, count);
 }
 
 bool sd2_read(uint32_t sector, uint8_t *dst, uint32_t count) {
