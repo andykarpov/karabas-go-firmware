@@ -34,6 +34,7 @@ typedef struct {
 	uint32_t offset_filename; // core file pos to write file name
 	bool readonly;            // kgo2 "readonly": the image is never written (CORE_OSD_FLAG_READONLY)
 	bool wp;                  // the mounted image is write protected (readonly, or a read only file)
+	bool sd2;                 // kgo2 "sd2": the slot has the second SD card too (lib/common/two_disks.h)
 	FIL file;
 } core_file_slot_t;
 

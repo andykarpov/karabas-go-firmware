@@ -30,6 +30,10 @@ void img_close_all();
 void img_tick();
 // the sectors written so far, all slots (bk_flush() counts the ones of a flush)
 uint32_t img_writes();
+// the loaded core has a slot in the two-disk mode (kgo2 "sd2", lib/common/two_disks.h)
+bool img_two_disks();
+// set the second card up again after AT+KARABAS=sd2test
+void img_two_disks_resume();
 
 #ifdef __cplusplus
 }

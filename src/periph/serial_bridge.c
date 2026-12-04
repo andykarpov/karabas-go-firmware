@@ -250,8 +250,9 @@ static void at_command(const char *arg) {
     esp_mode = true;
     esp_crlf.cr = false;
     host_print("OK\r\n");
-  } else if (strcasecmp(arg, "sd2test") == 0 && core.type == CORE_TYPE_BOOT) {
+  } else if (strcasecmp(arg, "sd2test") == 0 && (core.type == CORE_TYPE_BOOT || img_two_disks())) {
     sd2_test(serial_out);
+    img_two_disks_resume();
   } else if (strcasecmp(arg, "uart") == 0) {
     esp_mode = false;
     host_print("OK\r\n");

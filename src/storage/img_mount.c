@@ -2,6 +2,8 @@
 #include "img_mount.h"
 #include "file_name.h"
 #include "ide_hdd.h"
+#include "sd2.h"
+#include "two_disks.h"
 
 // Sector requests of the core come through link_api (link_img_take); img_tick() serves them from
 // the main loop, so a sector transfer never lands in the middle of another sequence on the link.
@@ -28,6 +30,43 @@ static uint8_t log_slots = 0; // slots in the summary, one bit each
 #define IMG_FOLLOW_US 2000   // after a request, poll for the next one (the next sector of a track)
 #define IMG_TICK_MAX_US 20000 // at most this long in one img_tick()
 
+// The two-disk mode (kgo2 F item flag "sd2", lib/common/two_disks.h): one slot of a core gives the
+// image and the whole second SD card as one device of TD_SECTORS, sent once when the core loads.
+// An image change or a card change is only counted in the service sector, the core sees no eject.
+// The card has no detect line here: when no request waits, it is looked for (no card: one CMD0,
+// under a millisecond) or its CID read (a card) every TD_PROBE_MS; a failed transfer (one try, no
+// setup again inside a request of the core) makes the next idle turn look at once.
+static int8_t td_slot = -1;
+static td_state_t td;
+static bool td_card;
+static uint8_t td_cid[16];
+static uint32_t td_probe_ms;
+#define TD_PROBE_MS 1000
+
+static void td_probe() {
+  td_probe_ms = ms_now();
+  uint8_t cid[16];
+  if (td_card) {
+    if (sd2_cid(cid) && memcmp(cid, td_cid, sizeof(cid)) == 0) return; // the same card
+    td_card = false;
+    td_sd2_changed(&td, 0);
+    d_println("Two disks: SD2 gone");
+  }
+  if (!sd2_answers() || !sd2_begin() || !sd2_cid(cid)) return;
+  td_card = true;
+  memcpy(td_cid, cid, sizeof(cid));
+  td_sd2_changed(&td, sd2_sector_count());
+  d_printf("Two disks: SD2 %lu sectors", (unsigned long) td.sd2_sectors); d_println();
+}
+
+bool img_two_disks() {
+  return td_slot >= 0;
+}
+
+void img_two_disks_resume() {
+  if (td_slot >= 0 && td_card) sd2_begin(); // AT+KARABAS=sd2test left the card at another clock
+}
+
 // DSKCHG request of the core: it holds the drive selected until the answer, so the level is the
 // one of that drive now
 static int fdd_chng(uint8_t drive) {
@@ -47,6 +86,9 @@ void img_close_all() {
     img_dirty[i] = false;
     matrix_drive_mount(i, 0);
   }
+  td_slot = -1;
+  td_reset(&td);
+  td_card = false;
   ide_hdd_close();
   link_img_reset();
 }
@@ -97,6 +139,20 @@ void img_mount(uint8_t slot) {
     }
   }
   matrix_drive_mount(slot, (uint32_t) ((fsize + IMG_SECTOR_SIZE - 1) / IMG_SECTOR_SIZE));
+  if (fs->sd2 && (td_slot < 0 || td_slot == slot)) {
+    // the image is reached up to the second card (a short last sector of the file is dropped)
+    uint64_t n = fsize / IMG_SECTOR_SIZE;
+    if (td_slot < 0) {
+      td_slot = (int8_t) slot;
+      td_reset(&td);
+      td_card = false;
+      td_probe();
+      d_printf("Mount slot %d: two disks, the image and SD2", slot); d_println();
+      link_img_mount(slot, (uint64_t) TD_SECTORS * IMG_SECTOR_SIZE, false);
+    }
+    td_img_changed(&td, n > TD_SD2_BASE ? TD_SD2_BASE : (uint32_t) n, fs->wp);
+    return;
+  }
   link_img_mount(slot, fsize, fs->wp); // an eject first, then the image
 }
 
@@ -148,6 +204,39 @@ static bool img_read_sector(uint8_t slot, uint32_t lba) {
   return res == FR_OK && n > 0;
 }
 
+// a request to the two-disk slot; the link stays in step: a write's data is always pulled, a read
+// always gets a sector (zeros on an error)
+static bool td_serve(uint8_t slot, uint8_t op, uint32_t lba, const char **what) {
+  bool write = op == IMG_REQ_WRITE;
+  if (write && !link_img_receive_sector(img_buf)) { *what = "wr, data lost"; return false; }
+  if (!write) memset(img_buf, 0, IMG_SECTOR_SIZE);
+  uint32_t local;
+  bool ok = false;
+  switch (td_route(&td, lba, write, &local)) {
+  case TD_SVC:
+    td_service(&td, img_buf);
+    ok = true;
+    break;
+  case TD_IMG:
+    if (!write) ok = img_read_sector(slot, local);
+    else if (!file_slots[slot].wp) {
+      // a write protected image: an error, the service sector tells the core why
+      ok = img_seek(slot, local) && sd_write(&file_slots[slot].file, img_buf, IMG_SECTOR_SIZE) == IMG_SECTOR_SIZE;
+      img_dirty[slot] = true;
+      img_last_write_ms = ms_now();
+    }
+    break;
+  case TD_SD2:
+    ok = write ? sd2_write_once(local, img_buf, 1) : sd2_read_once(local, img_buf, 1);
+    if (!ok) td_probe_ms = ms_now() - TD_PROBE_MS; // is the card still there
+    break;
+  case TD_FAIL:
+    break;
+  }
+  if (!write) link_img_send_sector(img_buf);
+  return ok;
+}
+
 // one request; false if none came
 static bool img_serve() {
   link_img_req_t req;
@@ -164,6 +253,8 @@ static bool img_serve() {
   spi_bus_lock(); // the sector and its result stay together on the link
   if (!req_complete) {
     what = "incomplete request"; // a lost IMG_LBA byte: the core asks again
+  } else if (slot == td_slot) {
+    ok = td_serve(slot, req_op, lba, &what);
   } else if (slot < MAX_FILE_SLOTS) {
     FIL *f = &file_slots[slot].file;
     if (req_op == IMG_REQ_READ) {
@@ -244,6 +335,7 @@ void img_tick() {
   img_log_summary();
   if (!link_img_waiting()) {
     img_sync_idle();
+    if (td_slot >= 0 && ms_now() - td_probe_ms >= TD_PROBE_MS) td_probe();
     return;
   }
   if (!img_serve()) {
