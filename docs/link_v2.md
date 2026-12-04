@@ -302,7 +302,7 @@ Services (`src/fpga/rpc_server.c`; the plan of the menu: karabas-go-core-menu `d
 
 | Service | F | Name | In | Out |
 |---|---|---|---|---|
-| 0 SYS | 0 | `INFO` | | firmware build (8), board, RPC version, services (2), USB drive mode (0 none, 1 SD, 2 SD2, 3 SD2 not found; an older firmware sends 12 bytes) |
+| 0 SYS | 0 | `INFO` | | firmware build (8), board, RPC version, services (2), USB drive mode (0 none, 1 SD, 2 SD2, 3 SD2 not found; an older firmware sends 12 bytes), flags (bit 0: the firmware runs from the slots of the bootloader, `lib/common/fw_slots.h`, and the flash has room for slot B: `UPDATE` `FW_BEGIN` / `FW_APPLY` work; an older firmware sends 13 bytes) |
 | | 1 | `TIME_GET` | | year (2), month, day, hour, minute, second, weekday |
 | | 2 | `TIME_SET` | as `TIME_GET` | |
 | | 3 | `I2C_SCAN` | | 16 bytes: bit a % 8 of byte a / 8 = the device at address a answers (0x08..0x77; the board test core: RTC 68, EEPROM 50, LED matrix 70 / 71, the I/O extender of the Go 41) |
@@ -326,6 +326,8 @@ Services (`src/fpga/rpc_server.c`; the plan of the menu: karabas-go-core-menu `d
 | | 1 | `WRITE` | offset (4), data (1..508) | the bytes written so far (4) | offset at most those bytes (a block sent again after a lost response is written again), offset + length at most the size; not found (3) without `BEGIN` |
 | | 2 | `COMMIT` | backup folder | | the file must have the size of `BEGIN`. The old `/<file>` moves into `/<folder>/` (`backup_YYYY-MM-DD_HH-MM-SS`, named by the core, one per run: the layout of kgff; a file saved there before in the run stays: the current one goes to `/update/<file>.old`, deleted after), the `.tmp` becomes `/<file>` (a failed rename puts the old file back), then `backup.json` of the folder is written again (kgff's keys) |
 | | 3 | `ABORT` | | | the `.tmp` closed and deleted; another core does the same |
+| | 4 | `FW_BEGIN` | size (4) | | a firmware image (`.kgfw`: the header page of `fw_hdr_t` and the program, `tools/fw_pack.py`) into `/update/firmware.kgfw.tmp`, written by `WRITE`; not found (3) when the firmware has no slots (`INFO` flags bit 0 clear), args (2) for a size outside the slot |
+| | 5 | `FW_APPLY` | | | the image written whole (the size of `FW_BEGIN`) is checked (the header, this board, the crc32 of the program) and written into slot B of the flash (`storage/fw_flash`, ~50 ms with the USB host held per 4 KB sector, a few seconds in all), the `.tmp` deleted; 500 ms after the response the MCU starts again and the bootloader (`boot/`) copies B into slot A; args (2) not an image of this board, I/O (4) |
 
 CFG file `0` is `karabas.ini` and CORES, HID, UPDATE are for a menu core only (UPDATE: denied (5) for another core; busy (6) in the USB drive mode): the boot core, or a core whose HELLO lists CORES. A boot core
 with RPC draws the menu itself: the firmware shows no menu, no FT812, and leaves the autoload to it.

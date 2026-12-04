@@ -37,6 +37,7 @@
 #include "periph/printer_link.h"
 
 #include "usb/usb_device.h"
+#include "storage/fw_flash.h"
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
 #include <FreeRTOS.h>
@@ -359,6 +360,8 @@ void vApplicationMallocFailedHook(void) {
 int main() {
   // PIO-USB needs a multiple of 12 MHz; clk_peri (SPI, I2C) stays at 48 MHz from the USB PLL
   set_sys_clock_khz(120000, true);
+  // the flash size (the slots of the firmware update), before the other core runs
+  fw_flash_init();
   pio_claim_sm_mask(USB_HOST_PIO, 0xf);
   // the USB name of the card (msc / msc2), asked by the PC as soon as USB comes up
   msc_init();

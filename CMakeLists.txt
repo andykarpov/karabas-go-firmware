@@ -36,6 +36,7 @@ include(cmake/pico_sdk_import.cmake)
 include(cmake/FreeRTOS_Kernel_import.cmake)
 
 project(karabas_go_firmware C CXX ASM)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
@@ -70,6 +71,8 @@ function(karabas_firmware target hw_id)
     # they hang after a power-up or a RUN reset (a watchdog reboot keeps the XOSC running, so
     # the start after a uf2 copy works); 64 as in arduino-pico, which the firmware used up to #83
     PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64
+    # the 25Q128 of all three boards (the pico board file says 2 MB)
+    PICO_FLASH_SIZE_BYTES=16777216
   )
   if (BUILD_VER)
     target_compile_definitions(${target} PRIVATE BUILD_VER=${BUILD_VER})
@@ -97,6 +100,9 @@ function(karabas_firmware target hw_id)
     hardware_divider
     hardware_watchdog
     hardware_clocks
+    # the slots of the firmware update (storage/fw_flash)
+    hardware_flash
+    pico_flash
     tinyusb_device
     tinyusb_host
     tinyusb_pico_pio_usb
@@ -106,8 +112,35 @@ function(karabas_firmware target hw_id)
   )
   pico_enable_stdio_usb(${target} 0)
   pico_enable_stdio_uart(${target} 0)
-  pico_add_extra_outputs(${target})
+  # the program runs from slot A, behind the bootloader (lib/common/fw_slots.h): its own linker
+  # script, no boot2 and no uf2 of its own; tools/fw_pack.py makes karabas_<board>.uf2 (all of the
+  # flash, for BOOTSEL / kgff) and karabas_<board>.kgfw (the image the boot menu installs)
+  pico_set_linker_script(${target} ${CMAKE_CURRENT_LIST_DIR}/cmake/memmap_slot.ld)
+  pico_add_bin_output(${target})
+  pico_add_dis_output(${target})
+  pico_add_map_output(${target})
+  set(ver ${BUILD_VER})
+  if (NOT ver)
+    set(ver DEVBUILD)
+  endif()
+  add_dependencies(${target} kg_boot)
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/tools/fw_pack.py
+      --boot $<TARGET_FILE_DIR:kg_boot>/kg_boot.bin --app $<TARGET_FILE_DIR:${target}>/${target}.bin
+      --hw ${hw_id} --version ${ver} --out $<TARGET_FILE_DIR:${target}>/${target}
+    VERBATIM)
 endfunction()
+
+# The bootloader of the slots (boot/main.c): one for all boards, at the start of the flash
+add_executable(kg_boot boot/main.c lib/common/fw_slots.c lib/common/crc32.c)
+target_include_directories(kg_boot PRIVATE ${CMAKE_CURRENT_LIST_DIR}/lib/common)
+target_compile_options(kg_boot PRIVATE -Wall -Os)
+target_compile_definitions(kg_boot PRIVATE PICO_TIME_DEFAULT_ALARM_POOL_DISABLED=1)
+target_link_libraries(kg_boot PRIVATE pico_stdlib hardware_flash pico_bootrom)
+pico_enable_stdio_usb(kg_boot 0)
+pico_enable_stdio_uart(kg_boot 0)
+pico_add_bin_output(kg_boot)
+pico_add_dis_output(kg_boot)
 
 karabas_firmware(karabas_go 1)
 karabas_firmware(karabas_mini 2)

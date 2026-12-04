@@ -27,6 +27,7 @@
 #include "storage/storage.h"
 #include "fpga/unicard_svc.h"
 #include "fpga/update_svc.h"
+#include "storage/fw_flash.h"
 #include <stdlib.h>
 
 enum { SVC_SYS = 0, SVC_CFG = 1, SVC_CORES = 2, SVC_HID = 3, SVC_UNICARD = 4, SVC_UPDATE = 5 };
@@ -69,7 +70,7 @@ static bool put_str(uint16_t *n, const char *s) {
 
 static uint8_t sys(uint8_t fn, uint16_t *n) {
   switch (fn) {
-    case 0: { // INFO: the firmware build (8), board, RPC version, the services (2), the USB drive mode
+    case 0: { // INFO: the firmware build (8), board, RPC version, the services (2), the USB drive mode, flags
       static const char fw_build[] = STRINGIZE_VALUE_OF(BUILD_VER);
       memset(out, 0, 8);
       memcpy(out, fw_build, strlen(fw_build) < 8 ? strlen(fw_build) : 8);
@@ -79,7 +80,10 @@ static uint8_t sys(uint8_t fn, uint16_t *n) {
       out[11] = RPC_SERVICES >> 8;
       // the USB drive mode (msc): 0 none, 1 the SD card, 2 the second one, 3 the second one is not found
       out[12] = !msc_active() ? 0 : msc_failed() ? 3 : msc_card();
-      *n = 13;
+      // flags: bit 0 the firmware runs from slot A of the bootloader and the flash has slot B (the
+      // menu may install a firmware: UPDATE FW_BEGIN / FW_APPLY)
+      out[13] = fw_flash_slots() ? 1 : 0;
+      *n = 14;
       return ST_OK;
     }
     case 1: { // TIME_GET: year (2), month, day, hour, minute, second, weekday
@@ -347,6 +351,7 @@ void rpc_server_init(void) {
 
 void rpc_server_tick(void) {
   if (pl_state() != PL_IDLE && menu_core()) pl_tick();   // the learning of a pad (HID LEARN_*)
+  update_svc_tick();
   if (!launch_file[0]) return;
   char f[sizeof(launch_file)];
   strcpy(f, launch_file);
