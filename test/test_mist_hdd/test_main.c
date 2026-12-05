@@ -94,7 +94,10 @@ FRESULT f_sync(FIL *fp) {
 
 // ---------------- hdd_port.h: the core and the Amiga ----------------
 
-IDXFile sd_image[HARDFILES];
+// the port sets these while a hard file is open (src/storage/ide_hdd.c); here always
+static IDXFile images[HARDFILES];
+IDXFile *sd_image = images;
+static unsigned char sector_mem[SECTOR_BUFFER_SIZE] __attribute__ ((aligned(4)));
 
 FRESULT IDXOpen(IDXFile *f, const char *name, BYTE mode) {
   if (f_open(&f->file, name, mode) == FR_OK) return FR_OK;
@@ -296,6 +299,7 @@ static uint32_t tf_lba(void) {
 }
 
 void setUp() {
+  sector_buffer = sector_mem;
   memset(&m, 0, sizeof(m));
   memset(files, 0, sizeof(files));
   for (int i = 0; i < HARDFILES; i++) {

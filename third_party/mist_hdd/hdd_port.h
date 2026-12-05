@@ -20,7 +20,9 @@
 
 #define SD_NO_DIRECT_MODE                  // no transfers from the SD card straight to the FPGA
 #define SECTOR_BUFFER_SIZE (16 * 512)      // a READ / WRITE MULTIPLE block of 16 sectors (IDENTIFY word 47)
-extern unsigned char sector_buffer[SECTOR_BUFFER_SIZE]; // 4-aligned: the RDB blocks are built in it
+// karabas: SECTOR_BUFFER_SIZE bytes, 4-aligned (the RDB blocks are built in it); set by the port only
+// while a hard file is open (HandleHDD finds no unit present otherwise)
+extern unsigned char *sector_buffer;
 
 #ifndef MIN
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -32,7 +34,7 @@ static inline uint32_t swab32(uint32_t v) { return __builtin_bswap32(v); }
 typedef struct {
   FIL file;
 } IDXFile;
-extern IDXFile sd_image[];                                 // per unit (HARDFILES)
+extern IDXFile *sd_image;                                  // per unit (HARDFILES); karabas: set by the port as sector_buffer
 FRESULT IDXOpen(IDXFile *f, const char *name, BYTE mode); // read only when the file or its slot is
 static inline void IDXIndex(IDXFile *f) { (void) f; }
 

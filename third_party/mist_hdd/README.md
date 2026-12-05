@@ -29,7 +29,9 @@ v2 (`docs/link_v2.md` 5.10). Our changes are marked `karabas`:
 - no growth of the file past its end, an error for a request past it (IDNF) or a failed write (a
   read-only file: ABRT at the end), a seek per written block, the file synced when the writes stop
   instead of after each block (`hdd_file_written()`);
-- `GetHDFFileType()` keeps its `FIL` static, the IDENTIFY model name is the file name without its
-  directory (`hardfileTYPE.name` is the full path, 256 bytes).
+- `sector_buffer` and `sd_image` are pointers the port sets only while a hard file is open (10 KB
+  no other core needs), `GetHDFFileType()` takes its `FIL` from the heap for the check, the
+  IDENTIFY model name is the file name without its directory (`hardfileTYPE.name` is the full
+  path, 256 bytes).
 
 Tests: `test/test_mist_hdd` (host, Unity).
