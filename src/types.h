@@ -29,7 +29,7 @@ typedef struct {
 	bool readonly;            // kgo2 "readonly": the image is never written (CORE_OSD_FLAG_READONLY)
 	bool wp;                  // the mounted image is write protected (readonly, or a read only file)
 	bool sd2;                 // kgo2 "sd2": the slot has the second SD card too (lib/common/two_disks.h)
-	FIL file;
+	FIL *file;                // the open image (malloc'ed by img_mount, NULL while none: img_slot_file())
 } core_file_slot_t;
 
 typedef struct {

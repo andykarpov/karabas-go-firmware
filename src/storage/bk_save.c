@@ -163,7 +163,7 @@ bool bk_flush() {
   bool ok = flush_result == IMG_RES_DONE;
   d_printf("Save: flush slot %d %s in %lu ms", bk_slot, flush_result == 0 ? "no answer" : ok ? "done" : "FAILED",
     (unsigned long) ms_since(timer)); d_println();
-  if (sd_is_open(&file_slots[bk_slot].file)) f_sync(&file_slots[bk_slot].file);
+  if (sd_is_open(img_slot_file(bk_slot))) f_sync(img_slot_file(bk_slot));
   return ok;
 }
 

@@ -26,6 +26,8 @@ void img_register_handlers();
 void img_mount(uint8_t slot);
 // close the files of all slots (another core is loaded)
 void img_close_all();
+// the FIL of the image of a slot; a closed one (sd_is_open() false) if the slot has none
+FIL *img_slot_file(uint8_t slot);
 // serve a sector request of the fpga, called from the main loop
 void img_tick();
 // the sectors written so far, all slots (bk_flush() counts the ones of a flush)

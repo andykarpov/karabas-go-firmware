@@ -79,9 +79,24 @@ void img_register_handlers() {
   ide_hdd_register();
 }
 
+// the FIL of a slot lives only while its image is open (8 of them were 4.5 KB)
+static FIL no_file; // never opened
+
+FIL *img_slot_file(uint8_t slot) {
+  return slot < MAX_FILE_SLOTS && file_slots[slot].file ? file_slots[slot].file : &no_file;
+}
+
+static void slot_file_free(uint8_t slot) {
+  core_file_slot_t *fs = &file_slots[slot];
+  if (!fs->file) return;
+  sd_close(fs->file); // f_close syncs
+  free(fs->file);
+  fs->file = NULL;
+}
+
 void img_close_all() {
   for (uint8_t i = 0; i < MAX_FILE_SLOTS; i++) {
-    sd_close(&file_slots[i].file); // f_close syncs
+    slot_file_free(i);
     img_dirty[i] = false;
     matrix_drive_mount(i, 0);
   }
@@ -108,7 +123,7 @@ void img_mount(uint8_t slot) {
     return;
   }
   core_file_slot_t *fs = &file_slots[slot];
-  sd_close(&fs->file); // f_close syncs
+  slot_file_free(slot);
   img_dirty[slot] = false;
   matrix_drive_mount(slot, 0);
   uint64_t fsize = 0;
@@ -126,13 +141,15 @@ void img_mount(uint8_t slot) {
     img_path(slot, fname, sizeof(fname));
     // read-write, so the core can write sectors back; read only if the file is write protected,
     // or the item is read-only (kgo2 "readonly")
-    bool rw = !fs->readonly && sd_open(&fs->file, fname, FA_READ | FA_WRITE);
-    if (!rw && !sd_open(&fs->file, fname, FA_READ)) {
-      d_printf("Mount slot %d: unable to open %s", slot, fname); d_println();
+    fs->file = calloc(1, sizeof(FIL));
+    bool rw = fs->file && !fs->readonly && sd_open(fs->file, fname, FA_READ | FA_WRITE);
+    if (!rw && (!fs->file || !sd_open(fs->file, fname, FA_READ))) {
+      d_printf("Mount slot %d: unable to open %s%s", slot, fname, fs->file ? "" : " (no memory)"); d_println();
+      slot_file_free(slot);
       fs->is_mounted = false;
     } else {
       fs->wp = !rw;
-      fsize = f_size(&fs->file);
+      fsize = f_size(fs->file);
       d_printf("Mount slot %d: %s, %llu bytes%s", slot, fname, (unsigned long long) fsize,
         fs->wp ? ", write protected" : ""); d_println();
     }
@@ -158,7 +175,7 @@ void img_mount(uint8_t slot) {
 // FatFs marks a FIL after a disk error (fp->err) and fails everything on it from then on:
 // open it again, as it was (read-write, else read only)
 static void img_reopen(uint8_t slot) {
-  FIL *f = &file_slots[slot].file;
+  FIL *f = img_slot_file(slot);
   if (!sd_is_open(f) || !f->err) return;
   char fname[KG_PATH_MAX];
   img_path(slot, fname, sizeof(fname));
@@ -173,7 +190,7 @@ static uint8_t img_diag_left = 16; // the failures logged in detail
 static void img_fail_log(uint8_t slot, uint32_t lba, const char *what, int res, UINT n) {
   if (!img_diag_left) return;
   img_diag_left--;
-  FIL *f = &file_slots[slot].file;
+  FIL *f = img_slot_file(slot);
   sd_card_t *c = sd1_card();
   d_printf("Image slot %u: lba %lu: %s %d (%u bytes), size %llu, FIL err %u, card err %u data %02X",
     slot, (unsigned long) lba, what, res, (unsigned) n, (unsigned long long) f_size(f), f->err,
@@ -183,7 +200,7 @@ static void img_fail_log(uint8_t slot, uint32_t lba, const char *what, int res, 
 // the file position of a sector of the image; false past its end (f_lseek would grow a file
 // open for writing, SdFat's seekSet failed there)
 static bool img_seek(uint8_t slot, uint32_t lba) {
-  FIL *f = &file_slots[slot].file;
+  FIL *f = img_slot_file(slot);
   img_reopen(slot);
   FSIZE_t pos = (FSIZE_t) lba * IMG_SECTOR_SIZE;
   if (!sd_is_open(f) || pos >= f_size(f)) return false;
@@ -193,7 +210,7 @@ static bool img_seek(uint8_t slot, uint32_t lba) {
 }
 
 static bool img_read_sector(uint8_t slot, uint32_t lba) {
-  FIL *f = &file_slots[slot].file;
+  FIL *f = img_slot_file(slot);
   memset(img_buf, 0, IMG_SECTOR_SIZE);
   if (!img_seek(slot, lba)) return false;
   // a short last sector is padded with zeros
@@ -220,7 +237,7 @@ static bool td_serve(uint8_t slot, uint8_t op, uint32_t lba, const char **what) 
     if (!write) ok = img_read_sector(slot, local);
     else if (!file_slots[slot].wp) {
       // a write protected image: an error, the service sector tells the core why
-      ok = img_seek(slot, local) && sd_write(&file_slots[slot].file, img_buf, IMG_SECTOR_SIZE) == IMG_SECTOR_SIZE;
+      ok = img_seek(slot, local) && sd_write(img_slot_file(slot), img_buf, IMG_SECTOR_SIZE) == IMG_SECTOR_SIZE;
       img_dirty[slot] = true;
       img_last_write_ms = ms_now();
     }
@@ -252,7 +269,7 @@ static bool img_serve() {
   if (slot == td_slot) {
     ok = td_serve(slot, req_op, lba, &what);
   } else if (slot < MAX_FILE_SLOTS) {
-    FIL *f = &file_slots[slot].file;
+    FIL *f = img_slot_file(slot);
     if (req_op == IMG_REQ_READ) {
       ok = img_read_sector(slot, lba);
       link_img_send_sector(img_buf);
@@ -319,8 +336,8 @@ static void img_sync_idle() {
   for (uint8_t i = 0; i < MAX_FILE_SLOTS; i++) {
     if (img_dirty[i]) {
       img_dirty[i] = false;
-      if (sd_is_open(&file_slots[i].file)) {
-        f_sync(&file_slots[i].file);
+      if (sd_is_open(img_slot_file(i))) {
+        f_sync(img_slot_file(i));
       }
     }
   }
