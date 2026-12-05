@@ -37,6 +37,7 @@
 #include "periph/printer_link.h"
 
 #include "usb/usb_device.h"
+#include "usb/midi_device.h"
 #include "storage/fw_flash.h"
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
@@ -267,6 +268,7 @@ static void karabas_loop()
   hang_mark(0x0d00);
   serial_bridge_tick();
   esp32_uart_tick();
+  midi_device_tick();
 
   // send a byte from the esp tx ring
   hang_mark(0x0e00);
@@ -365,6 +367,8 @@ int main() {
   msc_init();
   // the straps (Go rev C: the ESP32 CDC) before the host asks for the descriptors
   board_detect();
+  // the MIDI merge lock before the USB tasks use it
+  midi_device_init();
   usb_device_task_start();
   link_os_init();
   // before the USB task: its hid callbacks push events into the link queue

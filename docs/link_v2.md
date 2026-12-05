@@ -241,7 +241,7 @@ Byte streams, port index = `P0` of every command.
 |---|---|
 | 0 | the core UART: the core serial port CDC 1, or a USB-UART adapter on the USB host (v1 `CMD_UART`: ZiFi, EVO RS232) |
 | 1 | ESP8266 module behind the FPGA (v1 `CMD_ESP_UART`) |
-| 2 | MIDI IN from a USB MIDI keyboard (MCU → FPGA only, v1 `CMD_MIDI`; no byte counter: a byte the core has no room for within 10 ms is dropped, not counted) |
+| 2 | MIDI. MCU → FPGA: the USB MIDI keyboard and the PC (the USB MIDI interface "Karabas MIDI" of the board), merged so that a SysEx of one is never cut by the other (v1 `CMD_MIDI`; no byte counter: a byte the core has no room for within 10 ms is dropped, not counted). FPGA → MCU: the core's MIDI out to the PC (SysEx dumps for an editor there; dropped when no PC is connected) |
 | 3 | USB printer (FPGA → MCU only) |
 
 | C | Name | → | ← | Notes |

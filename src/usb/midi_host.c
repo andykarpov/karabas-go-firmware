@@ -7,6 +7,7 @@
 #include <string.h>
 #include "config.h"
 #include "usb_midi.h"
+#include "usb/midi_device.h"
 #include "fpga/link_api.h"
 #include "diag/debug_out.h"
 #include "storage/settings.h"
@@ -21,7 +22,6 @@ static struct {
   bool mounted;
 } dev;
 static volatile uint32_t rx_bytes, sent_bytes, skipped_bytes;
-static uint8_t seq; // counts the bytes (the idx of LINK_EV_MIDI; PORT 2 does not send it)
 CFG_TUSB_MEM_ALIGN static uint8_t rx_buf[64];
 
 static bool midi_init(void) {
@@ -113,15 +113,12 @@ static void midi_close(uint8_t address) {
 }
 
 static void midi_send(const uint8_t *bytes, uint8_t n) {
-  // only cores that take MIDI get it (STATUS cap MIDI)
-  const bool take = link_has(LINK_CAP_MIDI);
-  for (uint8_t i = 0; i < n; i++) {
-    if (take) {
-      link_hid_queue(LINK_EV_MIDI, seq++, bytes[i]);
-      sent_bytes++;
-    } else {
-      skipped_bytes++;
-    }
+  // only cores that take MIDI get it (STATUS cap MIDI); merged with the PC (midi_device)
+  if (link_has(LINK_CAP_MIDI)) {
+    midi_device_in(MIDI_SRC_KEYBOARD, bytes, n);
+    sent_bytes += n;
+  } else {
+    skipped_bytes += n;
   }
 }
 
