@@ -333,7 +333,10 @@ static void on_request(void) {
       else { n = unicard_svc_xfer(req.data, req.len, out, sizeof(out)); st = ST_OK; }
       break;
     case SVC_UPDATE:    // the core updates of the boot menu (a menu core only)
-      st = menu_core() ? update_svc(req.fn, req.data, req.len, out, &n) : ST_DENIED;
+      // the firmware itself (FW_BEGIN / FW_APPLY): the boot core only, not a core that asked for
+      // CORES (a test build of the menu, or any core claiming it: graphify, PR #182)
+      if (!menu_core() || (req.fn >= 4 && core.type != CORE_TYPE_BOOT)) st = ST_DENIED;
+      else st = update_svc(req.fn, req.data, req.len, out, &n);
       break;
     default: st = ST_UNKNOWN;
   }
