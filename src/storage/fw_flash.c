@@ -21,12 +21,17 @@
 static bool slots;
 
 void fw_flash_init(void) {
-  // 9F: the JEDEC id, byte 3 the capacity (2^n bytes; 0x18 the 25Q128)
+  // 9F: the JEDEC id, byte 3 the capacity (2^n bytes; 0x15 the 25Q16, 0x18 the 25Q128)
   uint8_t tx[4] = { 0x9F, 0, 0, 0 }, rx[4] = { 0 };
   uint32_t irq = save_and_disable_interrupts();
   flash_do_cmd(tx, rx, sizeof(tx));
   restore_interrupts(irq);
-  slots = rx[3] >= 0x18 && rx[3] < 0x20;
+  // the bootloader copies by this layout: the one of v26120501 (layout 1, B at 0x410000, no boot
+  // info) would never see the image; the menu then says to update once through BOOTSEL
+  bool boot = fw_boot_info_ok((const fw_boot_info_t *) (XIP_BASE + FW_BOOT_INFO));
+  slots = boot && rx[3] >= 0x15 && rx[3] < 0x20;
+  d_printf("Flash: %lu KB, bootloader layout %s, firmware update %s", rx[3] < 0x20 ? (1ul << rx[3]) / 1024 : 0ul,
+           boot ? "2" : "old", slots ? "on" : "off"); d_println();
 }
 
 bool fw_flash_slots(void) { return slots; }

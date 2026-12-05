@@ -71,8 +71,8 @@ function(karabas_firmware target hw_id)
     # they hang after a power-up or a RUN reset (a watchdog reboot keeps the XOSC running, so
     # the start after a uf2 copy works); 64 as in arduino-pico, which the firmware used up to #83
     PICO_XOSC_STARTUP_DELAY_MULTIPLIER=64
-    # the 25Q128 of all three boards (the pico board file says 2 MB)
-    PICO_FLASH_SIZE_BYTES=16777216
+    # the slots fit in 2 MB (lib/common/fw_slots.h): the 25Q16 of some boards, the 25Q128 of most
+    PICO_FLASH_SIZE_BYTES=2097152
   )
   if (BUILD_VER)
     target_compile_definitions(${target} PRIVATE BUILD_VER=${BUILD_VER})
@@ -138,10 +138,10 @@ endfunction()
 add_executable(kg_boot boot/main.c lib/common/fw_slots.c lib/common/crc32.c)
 target_include_directories(kg_boot PRIVATE ${CMAKE_CURRENT_LIST_DIR}/lib/common)
 target_compile_options(kg_boot PRIVATE -Wall -Os)
-# the 25Q128 as in the program: flash_range_erase hard_asserts the end against it (with the 2 MB of
-# the pico board file the bootloader stopped at the erase of slot B, the bench 2026-12-05)
+# the flash of the slots as in the program: flash_range_erase hard_asserts the end against it (an
+# erase past it stops the chip, the bench 2026-12-05); boot/main.c checks it covers the slots
 target_compile_definitions(kg_boot PRIVATE PICO_TIME_DEFAULT_ALARM_POOL_DISABLED=1
-  PICO_FLASH_SIZE_BYTES=16777216)
+  PICO_FLASH_SIZE_BYTES=2097152)
 target_link_libraries(kg_boot PRIVATE pico_stdlib hardware_flash pico_bootrom)
 pico_enable_stdio_usb(kg_boot 0)
 pico_enable_stdio_uart(kg_boot 0)

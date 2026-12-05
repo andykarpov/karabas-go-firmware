@@ -80,9 +80,10 @@ static uint8_t sys(uint8_t fn, uint16_t *n) {
       out[11] = RPC_SERVICES >> 8;
       // the USB drive mode (msc): 0 none, 1 the SD card, 2 the second one, 3 the second one is not found
       out[12] = !msc_active() ? 0 : msc_failed() ? 3 : msc_card();
-      // flags: bit 0 the firmware runs from slot A of the bootloader and the flash has slot B (the
-      // menu may install a firmware: UPDATE FW_BEGIN / FW_APPLY)
-      out[13] = fw_flash_slots() ? 1 : 0;
+      // flags: bit 0 the firmware runs from slot A of a bootloader of its layout and the flash has
+      // slot B (the menu may install a firmware: UPDATE FW_BEGIN / FW_APPLY); bit 1 this firmware
+      // takes the images of layout 2 (v26120501 had bit 0 with layout 1: its images refused)
+      out[13] = (fw_flash_slots() ? 1 : 0) | 2;
       *n = 14;
       return ST_OK;
     }

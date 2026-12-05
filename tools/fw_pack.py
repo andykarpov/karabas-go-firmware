@@ -3,8 +3,10 @@
 
   <out>.kgfw  the image of slot A: the header page (fw_hdr_t) and the program; the boot menu
               downloads it (Setup > Updates, RPC UPDATE FW_APPLY)
-  <out>.uf2   all of the flash for BOOTSEL / kgff: the bootloader at 0, the image in slot A, and
-              a sector of zeros at slot B (no header there: no older update waits)
+  <out>.uf2   all of the flash for BOOTSEL / kgff: the bootloader at 0, its boot info (the layout
+              it copies by: the firmware stages updates only for it), the image in slot A, and a
+              sector of zeros at slot B (no header there: no older update waits). Layout 2 fits
+              in 2 MB (the 25Q16 of some boards)
 
   fw_pack.py --boot kg_boot.bin --app karabas_go.bin --hw 1 --version 26120501 --out build/karabas_go
 """
@@ -14,14 +16,15 @@ import sys
 import zlib
 
 XIP_BASE = 0x10000000
-BOOT_SIZE = 0x10000
+BOOT_INFO = 0x00F000
 SLOT_A = 0x010000
-SLOT_B = 0x410000
-SLOT_SIZE = 0x400000
+SLOT_B = 0x100000
+SLOT_SIZE = 0x0F0000
 HDR_SIZE = 0x100
 LINK_ADDR = XIP_BASE + SLOT_A + HDR_SIZE
 MAGIC = 0x5746474B
-LAYOUT = 1
+BOOT_MAGIC = 0x4C42474B
+LAYOUT = 2
 
 UF2_MAGIC0, UF2_MAGIC1, UF2_MAGIC_END = 0x0A324655, 0x9E5D5157, 0x0AB16F30
 UF2_FLAG_FAMILY = 0x00002000
@@ -64,8 +67,8 @@ def main():
     o = a.parse_args()
     boot = open(o.boot, "rb").read()
     prog = open(o.app, "rb").read()
-    if len(boot) > BOOT_SIZE:
-        sys.exit(f"fw_pack: the bootloader is {len(boot)} bytes, the room is {BOOT_SIZE}")
+    if len(boot) > BOOT_INFO:
+        sys.exit(f"fw_pack: the bootloader is {len(boot)} bytes, the room is {BOOT_INFO}")
     if len(prog) > SLOT_SIZE - HDR_SIZE:
         sys.exit(f"fw_pack: the program is {len(prog)} bytes, the slot has {SLOT_SIZE - HDR_SIZE}")
     # the program linked for slot A (cmake/memmap_slot.ld): the reset vector inside it
@@ -74,7 +77,8 @@ def main():
         sys.exit(f"fw_pack: {o.app} is not linked at 0x{LINK_ADDR:08x} (reset 0x{reset:08x})")
     image = header(o.hw, o.version, prog) + prog
     open(o.out + ".kgfw", "wb").write(image)
-    open(o.out + ".uf2", "wb").write(uf2([(0, boot), (SLOT_A, image), (SLOT_B, bytes(4096))]))
+    info = struct.pack("<IHH", BOOT_MAGIC, LAYOUT, 0xFFFF)
+    open(o.out + ".uf2", "wb").write(uf2([(0, boot), (BOOT_INFO, info), (SLOT_A, image), (SLOT_B, bytes(4096))]))
 
 
 if __name__ == "__main__":

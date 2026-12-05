@@ -6,6 +6,8 @@ static uint32_t hdr_crc(const fw_hdr_t *h) {
   return kg_crc32_final(kg_crc32_update(KG_CRC32_INIT, (const uint8_t *) h, offsetof(fw_hdr_t, hdr_crc)));
 }
 
+bool fw_boot_info_ok(const fw_boot_info_t *b) { return b->magic == FW_BOOT_MAGIC && b->layout == FW_LAYOUT; }
+
 bool fw_hdr_ok(const fw_hdr_t *h, uint8_t hw_id) {
   return h->magic == FW_MAGIC && h->layout == FW_LAYOUT && h->link_addr == FW_LINK_ADDR &&
          h->size > 0 && h->size <= FW_SLOT_SIZE - FW_HDR_SIZE && (hw_id == 0 || h->hw_id == hw_id) &&

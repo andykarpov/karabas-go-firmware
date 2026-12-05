@@ -2,9 +2,11 @@
 #include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
+#include "crc32.h"
 #include "fw_slots.h"
 
-// the flash up to the end of slot B, a NOR flash: erase sets 0xFF, program clears bits only. A power
+// the flash up to the end of slot B (inside the 2 MB of a 25Q16, test_layout), a NOR flash: erase sets 0xFF, program clears bits only. A power
 // cut after `budget` erases / programs: the op it hits is done in part (half of it), then longjmp.
 #define FLASH_END (FW_SLOT_B + FW_SLOT_SIZE)
 static uint8_t *flash;
@@ -71,6 +73,30 @@ void setUp() {
 }
 void tearDown() {}
 
+// layout 2 in the 2 MB of a 25Q16: no offset past it (a 25Q16 ignores the high address bits:
+// 0x410000 of layout 1 was slot A), the slots apart, the boot info in the bootloader's room
+static void test_layout() {
+  TEST_ASSERT_EQUAL_UINT32(0x200000, FW_FLASH_SIZE);
+  TEST_ASSERT_TRUE(FW_SLOT_B + FW_SLOT_SIZE <= FW_FLASH_SIZE);
+  TEST_ASSERT_TRUE(FW_SLOT_A + FW_SLOT_SIZE <= FW_SLOT_B);
+  TEST_ASSERT_EQUAL_UINT32(FW_BOOT_SIZE, FW_SLOT_A);
+  TEST_ASSERT_TRUE(FW_BOOT_INFO + FW_SECTOR <= FW_BOOT_SIZE);
+  TEST_ASSERT_EQUAL_UINT32(0, FW_SLOT_B % FW_SECTOR);
+  TEST_ASSERT_EQUAL_UINT32(0, FW_SLOT_SIZE % FW_SECTOR);
+}
+
+static void test_boot_info() {
+  fw_boot_info_t b = { FW_BOOT_MAGIC, FW_LAYOUT, 0xFFFF };
+  TEST_ASSERT_EQUAL_UINT32(8, sizeof(b));
+  TEST_ASSERT_TRUE(fw_boot_info_ok(&b));
+  b.layout = 1;                               // never written by layout 1: the old bootloader
+  TEST_ASSERT_FALSE(fw_boot_info_ok(&b));
+  memset(&b, 0xFF, sizeof(b));                // an erased flash (the uf2 of v26120501)
+  TEST_ASSERT_FALSE(fw_boot_info_ok(&b));
+  memset(&b, 0, sizeof(b));
+  TEST_ASSERT_FALSE(fw_boot_info_ok(&b));
+}
+
 static void test_header() {
   const fw_hdr_t *h = (const fw_hdr_t *) img_new;
   TEST_ASSERT_EQUAL_UINT32(40, sizeof(fw_hdr_t));
@@ -80,6 +106,11 @@ static void test_header() {
   fw_hdr_t bad = *h;
   bad.size++;
   TEST_ASSERT_FALSE(fw_hdr_ok(&bad, 0));    // the header crc
+  bad = *h;                                   // an image of layout 1 (v26120501), its crc right
+  bad.layout = 1;
+  bad.hdr_crc = kg_crc32_final(kg_crc32_update(KG_CRC32_INIT, (const uint8_t *) &bad, offsetof(fw_hdr_t, hdr_crc)));
+  TEST_ASSERT_FALSE(fw_hdr_ok(&bad, 0));
+  TEST_ASSERT_EQUAL(2, h->layout);
   TEST_ASSERT_EQUAL_STRING("26120501", h->version);
 }
 
@@ -194,6 +225,8 @@ int main() {
   img_old = make_image(3, "26120400", 20000 + 3, 1, &len_old);
   img_new = make_image(3, "26120501", 3 * FW_SECTOR + 517, 2, &len_new);
   UNITY_BEGIN();
+  RUN_TEST(test_layout);
+  RUN_TEST(test_boot_info);
   RUN_TEST(test_header);
   RUN_TEST(test_update);
   RUN_TEST(test_other_board_refused);
