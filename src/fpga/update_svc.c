@@ -4,11 +4,19 @@
 // into a backup folder of kgff's layout (backup_<date>/ + backup.json: kgff's Shift+BACKUP restores
 // it). A core file is never left half written under its own name. Served in APP, like every RPC
 // request: the SD is used from APP only.
+//
+// The firmware (lib/common/fw_slots.h): FW_BEGIN, WRITE as a core, FW_APPLY stages the image into
+// slot B of the flash (storage/fw_flash), then the MCU starts again (the bootloader copies it).
 #include <stdio.h>
 #include <string.h>
 #include "ff.h"
 #include "kg_update.h"
+#include "fw_slots.h"
 #include "fpga/update_svc.h"
+#include "storage/fw_flash.h"
+#include "board/chip.h"
+#include "hardware/watchdog.h"
+#include "ms_time.h"
 #include "storage/storage.h"
 #include "config.h"
 #include "main.h"
@@ -22,6 +30,10 @@ enum { ST_OK = 0, ST_UNKNOWN = 1, ST_ARGS = 2, ST_NOT_FOUND = 3, ST_IO = 4 };
 static FIL uf;
 static char file[33];        // the core being written, "" none
 static uint32_t total;       // its size, from BEGIN
+static bool is_fw;           // the file is a firmware image (FW_BEGIN)
+static bool reboot;          // the MCU starts again (a staged firmware) 500 ms after reboot_from
+static uint32_t reboot_from;
+#define FW_FILE "firmware.kgfw"
 
 static void tmp_path(char *p, size_t n) { snprintf(p, n, UPDATE_DIR "/%s.tmp", file); }
 
@@ -32,19 +44,14 @@ static void drop(void) {
   sd_close(&uf);
   f_unlink(tmp);
   file[0] = 0;
+  is_fw = false;
 }
 
 void update_svc_reset(void) { drop(); }
 
 static uint32_t u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
 
-// BEGIN size (4), file name
-static uint8_t u_begin(const uint8_t *d, uint16_t len) {
-  if (len < 6 || d[len - 1] != 0 || memchr(d + 4, 0, len - 4) != d + len - 1) return ST_ARGS;
-  const char *name = (const char *) d + 4;
-  uint32_t size = u32(d);
-  if (!kg_update_core_name_ok(name) || size == 0) return ST_ARGS;
-  drop();
+static uint8_t open_tmp(const char *name, uint32_t size) {
   if (!has_sd) return ST_IO;
   sd1_info_t i;
   sd1_info(&i);
@@ -54,10 +61,56 @@ static uint8_t u_begin(const uint8_t *d, uint16_t len) {
   snprintf(file, sizeof(file), "%s", name);
   char tmp[48];
   tmp_path(tmp, sizeof(tmp));
-  if (!sd_open(&uf, tmp, FA_WRITE | FA_CREATE_ALWAYS)) { file[0] = 0; return ST_IO; }
+  // FA_READ: FW_APPLY reads the image back
+  if (!sd_open(&uf, tmp, FA_READ | FA_WRITE | FA_CREATE_ALWAYS)) { file[0] = 0; return ST_IO; }
   total = size;
   d_printf("UPDATE: %s, %lu bytes", file, (unsigned long) size); d_println();
   return ST_OK;
+}
+
+// BEGIN size (4), file name
+static uint8_t u_begin(const uint8_t *d, uint16_t len) {
+  if (len < 6 || d[len - 1] != 0 || memchr(d + 4, 0, len - 4) != d + len - 1) return ST_ARGS;
+  const char *name = (const char *) d + 4;
+  uint32_t size = u32(d);
+  if (!kg_update_core_name_ok(name) || size == 0) return ST_ARGS;
+  drop();
+  return open_tmp(name, size);
+}
+
+// FW_BEGIN size (4): a firmware image (fw_slots.h), written by WRITE as a core
+static uint8_t u_fw_begin(const uint8_t *d, uint16_t len) {
+  if (len != 4) return ST_ARGS;
+  uint32_t size = u32(d);
+  if (size <= FW_HDR_SIZE || size > FW_SLOT_SIZE) return ST_ARGS;
+  drop();
+  if (!fw_flash_slots()) return ST_NOT_FOUND;
+  uint8_t st = open_tmp(FW_FILE, size);
+  if (st == ST_OK) is_fw = true;
+  return st;
+}
+
+// FW_APPLY: the image written whole staged into slot B; the MCU starts again after the response
+static uint8_t u_fw_apply(void) {
+  if (!file[0] || !is_fw) return ST_NOT_FOUND;
+  if ((uint32_t) f_size(&uf) != total) return ST_ARGS;
+  uint8_t st = fw_flash_stage(&uf);
+  drop();
+  if (st == FW_ST_UNFIT) return ST_ARGS;     // refused before the flash: the firmware goes on
+  if (st == FW_ST_IO) return ST_IO;
+  // staged, or failed while writing: the board starts again after the response (its ~500 ms
+  // through update_svc_tick, the hardware watchdog in case the loop does not get there)
+  reboot = true;
+  reboot_from = ms_now();
+  watchdog_enable(3000, true);
+  return st == FW_ST_OK ? ST_OK : ST_IO;
+}
+
+void update_svc_tick(void) {
+  if (reboot && ms_since(reboot_from) >= 500) {
+    d_printf("UPDATE: the new firmware starts"); d_println();
+    chip_reboot();
+  }
 }
 
 // WRITE offset (4), data -> the bytes written so far (4). An offset below them writes again (a
@@ -114,7 +167,7 @@ static void write_manifest(const char *folder) {
 // the two renames (metadata only) the card has no /<file>; a failed second one puts the old back.
 static uint8_t u_commit(const uint8_t *d, uint16_t len) {
   if (!file[0]) return ST_NOT_FOUND;
-  if (len < 2 || d[len - 1] != 0) return ST_ARGS;
+  if (is_fw || len < 2 || d[len - 1] != 0) return ST_ARGS;
   const char *folder = (const char *) d;
   if (strlen(folder) != (size_t) len - 1 || !kg_update_backup_name_ok(folder)) return ST_ARGS;
   if ((uint32_t) f_size(&uf) != total) return ST_ARGS;
@@ -156,6 +209,8 @@ uint8_t update_svc(uint8_t fn, const uint8_t *data, uint16_t len, uint8_t *out, 
     case 1: return u_write(data, len, out, n);
     case 2: return u_commit(data, len);
     case 3: drop(); return ST_OK; // ABORT
+    case 4: return u_fw_begin(data, len);
+    case 5: return u_fw_apply();
     default: return ST_UNKNOWN;
   }
 }

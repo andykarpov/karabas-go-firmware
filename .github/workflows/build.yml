@@ -37,7 +37,7 @@ jobs:
             if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               release=true
             elif git diff --name-only "$BEFORE" "$GITHUB_SHA" -- \
-                src lib third_party cmake CMakeLists.txt | grep -q .; then
+                src lib third_party cmake CMakeLists.txt boot tools/fw_pack.py | grep -q .; then
               release=true
             fi
           fi
@@ -78,7 +78,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: build/karabas_*.uf2
+          # .uf2: all of the flash (the bootloader and slot A, tools/fw_pack.py) for BOOTSEL / kgff;
+          # .kgfw: the image of slot A, installed by the boot menu (Setup > Updates)
+          path: |
+            build/karabas_*.uf2
+            build/karabas_*.kgfw
 
   # A master build with firmware changes (or a manual run) that builds and
   # passes the tests becomes a release and goes to the karabas-go repo (the
@@ -104,6 +108,7 @@ jobs:
           cp artifacts/firmware/karabas_go.uf2 dist/karabas-go-firmware.uf2
           cp artifacts/firmware/karabas_mini.uf2 dist/karabas-mini-firmware.uf2
           cp artifacts/firmware/karabas_minig.uf2 dist/karabas-minig-firmware.uf2
+          cp artifacts/firmware/karabas_*.kgfw dist/
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -151,6 +156,8 @@ jobs:
           cp dist/karabas-go-firmware.uf2 $go/firmware/karabas_go.uf2
           cp dist/karabas-mini-firmware.uf2 $go/firmware/karabas_mini.uf2
           cp dist/karabas-minig-firmware.uf2 $go/firmware/karabas_minig.uf2
+          # the images of the boot menu's update (the mirror of karabas.uk takes them from here)
+          cp dist/karabas_go.kgfw dist/karabas_mini.kgfw dist/karabas_minig.kgfw $go/firmware/
           # no karabas.ini or pad drivers next to the firmware: the firmware has the defaults
           # and maps most pads itself (README.md, docs/usb_gamepads.md)
           git -C $go rm -rq --ignore-unmatch cores/karabas.ini firmware/karabas.ini firmware/drivers

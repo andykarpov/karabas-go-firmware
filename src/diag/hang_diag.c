@@ -53,6 +53,10 @@ void __not_in_flash_func(hang_beat_core1)() { if (armed) beat(2); } // the USB t
 static repeating_timer_t irq_timer;
 static bool irq_beat(repeating_timer_t *t) { beat(3); return true; }
 
+void hang_feed(void) {
+  if (armed) watchdog_update();
+}
+
 void hang_step(uint8_t step) {
   hang_mark((watchdog_hw->scratch[1] & 0xff00) | step);
 }

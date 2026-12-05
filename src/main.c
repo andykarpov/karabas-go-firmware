@@ -37,6 +37,7 @@
 #include "periph/printer_link.h"
 
 #include "usb/usb_device.h"
+#include "storage/fw_flash.h"
 #include "hardware/clocks.h"
 #include "hardware/pio.h"
 #include <FreeRTOS.h>
@@ -286,6 +287,7 @@ static void __not_in_flash_func(usb_host_loop)()
 {
   diag_loop_core1();
   hang_beat_core1();
+  fw_flash_core1_tick();
   usb_diag_tick();
   hub_watch_tick();
   // timeout 0: on OPT_OS_FREERTOS tuh_task() would block on its queue after the last event
@@ -359,6 +361,8 @@ void vApplicationMallocFailedHook(void) {
 int main() {
   // PIO-USB needs a multiple of 12 MHz; clk_peri (SPI, I2C) stays at 48 MHz from the USB PLL
   set_sys_clock_khz(120000, true);
+  // the flash size (the slots of the firmware update), before the other core runs
+  fw_flash_init();
   pio_claim_sm_mask(USB_HOST_PIO, 0xf);
   // the USB name of the card (msc / msc2), asked by the PC as soon as USB comes up
   msc_init();

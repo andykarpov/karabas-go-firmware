@@ -1,6 +1,7 @@
 #include "main.h"
 #include "tusb.h"
 #include "diag/hang_diag.h"
+#include "ui/dialog.h"
 #include "periph/at_control.h"
 #include "at_cmd.h"
 #include "file_name.h"
@@ -179,6 +180,7 @@ static void reboot_bootsel(bool ok) {
   core_eeprom_flush();
   sd1_sync_before_reboot();
   if (ok) { host_print("OK\r\n"); host_flush(); }
+  dialog_notice("Firmware update", "Do not power off the board");   // kgff / picotool next
   ms_delay(100);
   hang_diag_stop();
   matrix_icon(MATRIX_ICON_BOOTSEL); // the bootloader leaves the matrix as it is

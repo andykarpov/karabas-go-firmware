@@ -35,6 +35,10 @@ typedef enum {
 } dialog_kind_t;
 
 void dialog_box(dialog_kind_t kind, const char *title, const char *text);
+
+// a box over the running core with no menu open, left on the screen: the chip goes into BOOTSEL
+// next (the core keeps it until a new firmware loads one)
+void dialog_notice(const char *title, const char *text);
 void dialog_box_clear(void);
 
 #ifdef __cplusplus
