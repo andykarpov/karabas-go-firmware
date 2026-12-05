@@ -21,7 +21,7 @@ static struct {
   bool mounted;
 } dev;
 static volatile uint32_t rx_bytes, sent_bytes, skipped_bytes;
-static uint8_t seq; // addr of CMD_MIDI: counts the bytes, so the core sees a loss
+static uint8_t seq; // counts the bytes (the idx of LINK_EV_MIDI; PORT 2 does not send it)
 CFG_TUSB_MEM_ALIGN static uint8_t rx_buf[64];
 
 static bool midi_init(void) {
@@ -113,7 +113,7 @@ static void midi_close(uint8_t address) {
 }
 
 static void midi_send(const uint8_t *bytes, uint8_t n) {
-  // only cores that take MIDI get it (caps bit 4); others would see unknown frames
+  // only cores that take MIDI get it (STATUS cap MIDI)
   const bool take = link_has(LINK_CAP_MIDI);
   for (uint8_t i = 0; i < n; i++) {
     if (take) {

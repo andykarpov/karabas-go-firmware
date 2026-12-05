@@ -66,9 +66,9 @@ typedef struct {
 	uint8_t prev_val;
 } core_eeprom_t;
 
-// actions of the on-board buttons (FILE_POS_BUTTONS, make_core "buttons")
+// actions of the on-board buttons (the BUTTONS section, make_core "buttons")
 enum btn_action_e {
-	BTN_ACTION_CORE = 0,    // press / release go to the core (CMD_BTN)
+	BTN_ACTION_CORE = 0,    // press / release go to the core (SYS BTN)
 	BTN_ACTION_NONE,
 	BTN_ACTION_OSD,         // toggle the osd
 	BTN_ACTION_MENU,        // back to the boot core
@@ -109,7 +109,7 @@ typedef struct {
 	core_eeprom_t eeprom[MAX_EEPROM_ITEMS];
 	bool osd_need_save;
 	char dir[256];       // the start dir of the file loader
-	char save_dir[256];  // backup RAM files (FILE_POS_SAVE_DIR)
+	char save_dir[256];  // backup RAM files (loader save_dir)
 	char save_name[33];  // kgo2: their name (loader save_name), "" the name of the game
 	char loader_file[256]; // kgo2: the default file of the loader (its full path), "" none
 	bool loader_autoload;  // the last / default file is loaded at the start

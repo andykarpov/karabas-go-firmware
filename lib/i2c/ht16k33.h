@@ -13,7 +13,7 @@ extern "C" {
 #define HT16K33_W 16
 #define HT16K33_H 8
 
-// the colors (the values of Adafruit's LED Backpack, also those of CMD_MATRIX_PIXEL)
+// the colors (the values of Adafruit's LED Backpack, also those of the AUX matrix pixels of the cores)
 #define HT16K33_OFF 0
 #define HT16K33_RED 1
 #define HT16K33_YELLOW 2

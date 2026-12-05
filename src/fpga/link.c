@@ -72,7 +72,7 @@ void link_poll() {
 
 void link_begin() {
   spi0_bus_init(PIN_MCU_SPI_SCK, PIN_MCU_SPI_TX, PIN_MCU_SPI_RX);
-  // IO0 is not used by the link (the burst chip select of link v1): an input, pulled up so it
+  // IO0 is not used by the link (the burst chip select of the old link v1): an input, pulled up so it
   // never floats
   pin_input_pullup(PIN_MCU_SPI_IO0);
 }

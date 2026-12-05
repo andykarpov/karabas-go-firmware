@@ -1,6 +1,6 @@
 #pragma once
 
-// LED matrix settings of a core: the 256-byte block at FILE_POS_MATRIX of the core file
+// LED matrix settings of a core: the 256-byte MATRIX section of the core file
 // (make_core "matrix"). Pure C, no Arduino dependencies.
 //
 // +0 mode, +1 color, +2 speed (frames of 20 ms per step, 0 = the mode's default),

@@ -325,7 +325,7 @@ static void send_build_ids(void) {
 }
 
 // the boot core fills the SRAM with zeros after its start (0.2 s, sram_clear of karabas-go-core-menu): a core loaded
-// again, by the reload action or CMD_FLASHBOOT, goes through it, so it starts with clean memory as from the menu
+// again, by the reload action or the SYS reload of the core, goes through it, so it starts with clean memory as from the menu
 // (BaseConf keeps the found partitions in RAM and did not see an HDD image mounted later)
 #define SRAM_CLEAR_MS 250
 
@@ -361,7 +361,7 @@ static void configure(const char* filename, bool clear_sram) {
   }
   fpga_send(filename);
   hang_step(0xa0);
-  // wait for the core to answer before anything else goes to it (frames sent while its link is
+  // wait for the core to answer before anything else goes to it (packets sent while its link is
   // still in reset are lost: a Kickstart sent then never arrived)
   link_core_hello();
   if (link_osd2()) {

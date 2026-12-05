@@ -43,12 +43,12 @@ void link_sys_hw_setup(uint8_t key, uint8_t value); // LINK_HW_* below
 void link_sys_build_ids(const char *core_build, const char *fw_build); // 8 characters each, 0 padded
 void link_sys_setval(uint8_t index, uint8_t value); // an OSD switch
 void link_sys_btn(uint8_t button, bool pressed);    // an on-board button with the action "core"
-void link_sys_spi_control(uint8_t bits);            // FT812 / SD2 / ESP routing (CMD_SPI_CONTROL bits)
+void link_sys_spi_control(uint8_t bits);            // FT812 / SD2 / ESP routing (SYS SPI_CONTROL bits)
 
 #define LINK_HW_BOARD 0
 #define LINK_HW_DVI_ONLY 1
 
-// the core asks to be loaded again (it runs in the dispatch task)
+// the core asks to be loaded again (APP)
 void link_sys_on_reload(void (*cb)(uint8_t core_id));
 
 // ---- RPC (v2 target 08, docs/link_v2.md 5.9): the calls of the core to the firmware ----
