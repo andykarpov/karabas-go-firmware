@@ -156,7 +156,7 @@ static void karabas_setup()
     // the msc screen over the menu of a boot core with RPC (it gets no card meanwhile); set before
     // do_configure(), which shows the OSD only when is_osd is on (after it nothing showed it again)
     is_osd = true;
-    if (has_sd && sd_exists(core_file_boot())) do_configure(core_file_boot());
+    if (has_sd && sd_exists(FILENAME_BOOT)) do_configure(FILENAME_BOOT);
     settings_msc_keep_ini(); // the colours of the msc screen of the boot menu (CFG GET)
     msc_start();
   } else {
@@ -164,8 +164,8 @@ static void karabas_setup()
     if (hw_setup.debug_enabled && hw_setup.watchdog_enabled) hang_diag_start();
 
     // load boot from SD or flashfs
-    if (has_sd && sd_exists(core_file_boot())) {
-      do_configure(core_file_boot());
+    if (has_sd && sd_exists(FILENAME_BOOT)) {
+      do_configure(FILENAME_BOOT);
     } else {
       halt("Boot file not found. System stopped");
     }
@@ -249,7 +249,6 @@ static void karabas_loop()
 
   hang_mark(0x0a00);
   link_report_drops();
-  link_dispatch_pending();
   if (flashboot_pending) {
     flashboot_pending = false;
     flashboot(flashboot_data);
@@ -310,9 +309,7 @@ static void __not_in_flash_func(usb_host_loop)()
 #define USB_TASK_PRIORITY (configMAX_PRIORITIES - 2) // above everything but the timer task
 
 static void app_task(void *param) {
-  // incoming fpga commands are handled here, also when another task received them
-  link_set_dispatch_task(xTaskGetCurrentTaskHandle());
-  // and only this task writes to the usb serial port
+  // only this task writes to the usb serial port
   debug_set_owner_task(xTaskGetCurrentTaskHandle());
   // let PIO-USB claim its PIO memory, state machines and DMA channel first:
   // the SD card driver (lib/sd sd_pio) would otherwise take PIO memory that the usb programs need (all of pio1)

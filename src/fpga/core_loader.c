@@ -6,7 +6,6 @@
 #include "diag/hang_diag.h"
 #include "input/ps2kbd.h"
 #include "input/usb_hid_keys.h"
-#include "kg_format.h"
 #include "crc32.h"
 #include "file_name.h"
 #include "periph/printer_link.h"
@@ -173,8 +172,8 @@ bool core_ioctl_send(uint8_t slot, const char *popup, uint32_t popup_min)
   uint32_t i = open ? core_send_file(file, pp.total, LINK_LOAD_IOCTL, 0, pp.title ? ioctl_popup : NULL, &pp, NULL) : 0;
   sd_tmp_close();
   link_load_end(LINK_LOAD_IOCTL);
-  d_printf("Ioctl slot %d: %s, %lu bytes in %lu ms (%s)", slot, fname, (unsigned long) i,
-    (unsigned long) ms_since(send_timer), link_mode_name());
+  d_printf("Ioctl slot %d: %s, %lu bytes in %lu ms", slot, fname, (unsigned long) i,
+    (unsigned long) ms_since(send_timer));
   d_println();
 
   if (pp.title) dialog_progress(pp.title, pp.total, pp.total);
@@ -222,8 +221,7 @@ void core_trigger(uint8_t pos)
   link_sys_setval(core.osd[pos].sw, 0);
 }
 
-// The EEPROM of banks 4..254 is kept in the core file (FILE_POS_EEPROM_DATA, all 256 bytes in
-// the first sector of the file). Cores write the rtc / cmos registers often, mostly with the
+// The EEPROM of banks 4..254 is kept in /config/<id>.eep (core_state). Cores write the rtc / cmos registers often, mostly with the
 // values they already have, so the SD card is spared:
 // - prev_val is the byte in the file: a write of the same value, or a change undone, leaves
 //   nothing to save (eeprom_dirty counts the bytes that differ from the file);
@@ -257,47 +255,21 @@ void core_eeprom_set(uint8_t pos, uint8_t val) {
 }
 
 bool core_eeprom_flush(void) {
-  if (core.format == CORE_FORMAT_KGO2) {
-    // kgo2: the user's settings and the eeprom go into /config/<id>.ini and .eep, not the core file
-    bool ok = core_state_flush();
-    if (eeprom_dirty == 0) return ok;
-    eeprom_last_save = ms_now();
-    eeprom_saved = true;
-    uint8_t buf[MAX_EEPROM_ITEMS];
-    for (uint16_t i = 0; i < MAX_EEPROM_ITEMS; i++) buf[i] = core.eeprom[i].val;
-    if (!core_state_eep_save(buf)) return false;
-    for (uint16_t i = 0; i < MAX_EEPROM_ITEMS; i++) core.eeprom[i].prev_val = core.eeprom[i].val;
-    eeprom_dirty = 0;
-    return ok;
-  }
-  if (eeprom_dirty == 0) return true;
+  // the user's settings and the eeprom go into /config/<id>.ini and .eep
+  bool ok = core_state_flush();
+  if (eeprom_dirty == 0) return ok;
   eeprom_last_save = ms_now(); // a failed write is tried again after the gap too
   eeprom_saved = true;
-  if (sd_is_open(&file1)) {
-    d_println("Core EEPROM: the core file is busy, saved later");
-    return false;
-  }
-  if (!sd_open(&file1, core.filename, FA_READ | FA_WRITE)) {
-    d_printf("Core EEPROM: unable to open %s to write", core.filename); d_println();
-    return false;
-  }
   uint8_t buf[MAX_EEPROM_ITEMS];
   for (uint16_t i = 0; i < MAX_EEPROM_ITEMS; i++) buf[i] = core.eeprom[i].val;
-  file_seek(FILE_POS_EEPROM_DATA);
-  bool ok = sd_write(&file1, buf, sizeof(buf)) == sizeof(buf);
-  sd_close(&file1);
-  if (!ok) {
-    d_println("Core EEPROM: write failed");
-    return false;
-  }
-  d_printf("Core EEPROM: saved, %u bytes changed", eeprom_dirty); d_println();
+  if (!core_state_eep_save(buf)) return false;
   for (uint16_t i = 0; i < MAX_EEPROM_ITEMS; i++) core.eeprom[i].prev_val = core.eeprom[i].val;
   eeprom_dirty = 0;
-  return true;
+  return ok;
 }
 
 void core_eeprom_tick(void) {
-  core_state_tick(); // the settings of a kgo2 core
+  core_state_tick(); // the settings of the core
   if (eeprom_dirty == 0) return;
   if (ms_since(eeprom_last_change) < EEPROM_SAVE_QUIET_MS && ms_since(eeprom_first_change) < EEPROM_SAVE_MAX_MS) return;
   if (eeprom_saved && ms_since(eeprom_last_save) < EEPROM_SAVE_GAP_MS) return;
@@ -382,16 +354,15 @@ static void configure(const char* filename, bool clear_sram) {
   kb_reset(); // reset to ps/2 defaults
 
   hang_step(0x87);
-  if (clear_sram && sd_exists(core_file_boot())) {
+  if (clear_sram && sd_exists(FILENAME_BOOT)) {
     d_println("SRAM clear by the boot core");
-    fpga_send(core_file_boot());
+    fpga_send(FILENAME_BOOT);
     ms_delay(SRAM_CLEAR_MS);
   }
   fpga_send(filename);
   hang_step(0xa0);
   // wait for the core to answer before anything else goes to it (frames sent while its link is
-  // still in reset are lost: a Kickstart sent then never arrived); burst transfers for the roms /
-  // files below, if the core supports them
+  // still in reset are lost: a Kickstart sent then never arrived)
   link_core_hello();
   if (link_osd2()) {
     osd2_core_loaded(); // a new core has an empty bitmap
@@ -428,7 +399,6 @@ static void configure(const char* filename, bool clear_sram) {
   link_sys_init(false);
   is_flashboot = false;
   load_fault_seen = link_load_lost();
-  link_core_ready();
 
   // reinit matrix
   hang_step(0xa8);
@@ -492,144 +462,7 @@ static void set_matrix(const uint8_t *block) {
 
 static uint8_t matrix_block[KG_MATRIX_BLOCK_SIZE];
 
-// kgo1: the header at fixed offsets, the OSD section after the roms, the eeprom and the saved
-// switches of the user in the file
-static void kg1_read(const core_file_t *cf) {
-  file_read_str(&file1, FILE_POS_CORE_NAME, core.name, 32);
-  uint8_t visible; file_seek(FILE_POS_CORE_VISIBLE); visible = file_read(); core.visible = (visible > 0);
-  file_seek(FILE_POS_CORE_ORDER); core.order = file_read();
-  file_seek(FILE_POS_CORE_TYPE); core.type = file_read();
-  core.bitstream_length = cf->bitstream_len;
-  file_read_str(&file1, FILE_POS_CORE_ID, core.id, 32);
-  file_read_str(&file1, FILE_POS_CORE_BUILD, core.build, 8);
-  file_seek(FILE_POS_CORE_EEPROM_BANK); core.eeprom_bank = file_read();
-  file_seek(FILE_POS_RTC_TYPE); core.rtc_type = file_read();
-  file_read_str(&file1, FILE_POS_FILELOADER_DIR, core.dir, 32);
-  file_seek(FILE_POS_FILELOADER_FILE); core.last_file_id = file_read16(FILE_POS_FILELOADER_FILE);
-  file_read_str(&file1, FILE_POS_FILELOADER_EXTENSIONS, core.file_extensions, 32);
-  file_seek(FILE_POS_SPI_FREQ); core.spi_freq = file_read();
-  core.drives[0] = '\0';
-  file_read_str(&file1, FILE_POS_SAVE_DIR, core.save_dir, 32); // older core files: FF, no save dir
-  core.loader_file[0] = core.save_name[0] = '\0';
-  core.loader_autoload = true;
-  uint8_t b[3 * CORE_BUTTONS];
-  file_seek(FILE_POS_BUTTONS);
-  file_read_bytes((char *) b, sizeof(b));
-  set_buttons(b, CORE_BUTTONS);
-  file_seek(FILE_POS_MATRIX);
-  file_read_bytes((char *) matrix_block, sizeof(matrix_block));
-  set_matrix(matrix_block);
-
-  uint32_t offset = cf->roms_ofs + cf->roms_len;
-  //d_print("OSD section: "); d_println(offset);
-  file_seek(offset); core.osd_len = file_read();
-  // a broken core file (cut short, a wrong roms_len) reads FF here: no more items than fit
-  if (core.osd_len > MAX_OSD_ITEMS) {
-    d_printf("OSD section: %u items, only %d fit", core.osd_len, MAX_OSD_ITEMS); d_println();
-    core.osd_len = MAX_OSD_ITEMS;
-  }
-
-  for (uint8_t i=0; i<core.osd_len; i++) {
-    if (f_tell(&file1) >= f_size(&file1)) {
-      d_printf("OSD section: the file ends at item %u", i); d_println();
-      core.osd_len = i;
-      break;
-    }
-    core.osd[i].type = file_read();
-    core.osd[i].flags = file_read();
-    file_read_bytes(core.osd[i].name, 16); core.osd[i].name[16] = '\0';
-    core.osd[i].def = file_read();
-    core.osd[i].val = core.osd[i].def;
-    core.osd[i].prev_val = core.osd[i].def;
-    core.osd[i].sw = i; // kgo1: the position, the option values the option positions
-    for (uint8_t j=0; j<MAX_OSD_ITEM_OPTIONS; j++) core.osd[i].opt_value[j] = j;
-    core.osd[i].key[0] = '\0';
-
-    // filemounter osd type:
-    // loading initial dir, filename, extensions and trying to mount file, if any
-    if (core_osd_is_file(i)) {
-      core.osd[i].options_len = 0;
-      uint8_t slot_byte = file_read(); // bit 7: autoload
-      // not bitClear(): it clears the bit in slot_byte too, and the autoload bit read 0
-      core.osd[i].slot_id = slot_byte & 0x7F;
-      if (core.osd[i].slot_id >= MAX_FILE_SLOTS) {
-        d_printf("OSD item %u: file slot %u, only %d exist", i, core.osd[i].slot_id, MAX_FILE_SLOTS); d_println();
-        core.osd_len = i; // the items after it can't be trusted either
-        break;
-      }
-      file_slots[core.osd[i].slot_id].is_autoload = (slot_byte & 0x80) != 0;
-      file_slots[core.osd[i].slot_id].is_mounted = false;
-      file_read_bytes(file_slots[core.osd[i].slot_id].ext, 256); file_slots[core.osd[i].slot_id].ext[255] = '\0';
-      file_slots[core.osd[i].slot_id].offset_dir = f_tell(&file1);
-      file_read_bytes(file_slots[core.osd[i].slot_id].dir, 256); file_slots[core.osd[i].slot_id].dir[255] = '\0';
-      char *dir = file_slots[core.osd[i].slot_id].dir;
-      kg_trim(dir); // make_core pads with spaces
-      kg_path_root(dir, sizeof(file_slots[0].dir));
-      file_slots[core.osd[i].slot_id].offset_filename = f_tell(&file1);
-      file_read_bytes(file_slots[core.osd[i].slot_id].filename, 256); file_slots[core.osd[i].slot_id].filename[255] = '\0';
-      char *sfilename = file_slots[core.osd[i].slot_id].filename;
-      kg_trim(sfilename);
-      char sfullname[KG_PATH_MAX];
-      kg_path_join(sfullname, sizeof(sfullname), dir, sfilename);
-      if (sfilename[0] && (sd_exists(sfullname) || core_osd_phys(i, sfilename))) {
-        file_slots[core.osd[i].slot_id].is_mounted = true;
-        // autoload: FL items below, after the switches (F items are always mounted)
-      }
-    }
-      // otherwise - reading options structure
-      else {
-      uint8_t n = file_read();
-      core.osd[i].options_len = n > MAX_OSD_ITEM_OPTIONS ? MAX_OSD_ITEM_OPTIONS : n;
-      for (uint8_t j=0; j<core.osd[i].options_len; j++) {
-        file_read_bytes(core.osd[i].options[j].name, 16); core.osd[i].options[j].name[16] = '\0';
-      }
-      // the names that do not fit are skipped, so the rest of the section stays in step
-      if (n > core.osd[i].options_len) file_seek(f_tell(&file1) + (n - core.osd[i].options_len) * 16);
-      // an option name is shown by its index (a hidden item without options keeps its value)
-      if (core.osd[i].options_len > 0 && core.osd[i].def >= core.osd[i].options_len) {
-        core.osd[i].def = 0;
-        core.osd[i].val = 0;
-        core.osd[i].prev_val = 0;
-      }
-    }
-    file_read_bytes(core.osd[i].hotkey, 16); core.osd[i].hotkey[16] = '\0';
-    core.osd[i].keys[0] = file_read();
-    core.osd[i].keys[1] = file_read();
-    // the page and the condition (0 0 0 in core files before the tree menus: the main page,
-    // always shown)
-    core.osd[i].page = file_read();
-    core.osd[i].cond_item = file_read();
-    core.osd[i].cond = file_read();
-    core.osd[i].open_page = 0;
-    if (core.osd[i].type == CORE_OSD_TYPE_PAGE) {
-      core.osd[i].open_page = core.osd[i].def; // a page entry has no value of its own
-      core.osd[i].def = core.osd[i].val = core.osd[i].prev_val = 0;
-    }
-    if (core.osd[i].cond_item > core.osd_len) core.osd[i].cond_item = 0;
-  }
-
-  // read eeprom data from file (in case rombank = 4 and up)
-  // 255 means no eeprom allowed by core
-  if (core.eeprom_bank >= MAX_EEPROM_BANKS && core.eeprom_bank != NO_EEPROM_BANK) {
-    for (uint16_t i=0; i<MAX_EEPROM_ITEMS; i++) {
-      file_seek(FILE_POS_EEPROM_DATA + i);
-      core.eeprom[i].val = file_read();
-      core.eeprom[i].prev_val = core.eeprom[i].val;
-    }
-  }
-
-  // read saved switches
-  for(uint8_t i=0; i<core.osd_len; i++) {
-    file_seek(FILE_POS_SWITCHES_DATA + i);
-    core.osd[i].val = file_read();
-    if (core.osd[i].val > core.osd[i].options_len-1) {
-      core.osd[i].val = core.osd[i].def;
-    }
-    core.osd[i].prev_val = core.osd[i].val;
-  }
-}
-
-// kgo2: the first of the file candidates (refs at ofs of a section) that exists, relative to dir
+// the first of the file candidates (refs at ofs of a section) that exists, relative to dir
 // or from the root: its dir and name into dir_out / name_out; false if none exists
 static bool kg2_find_file(const core_file_t *cf, int type, uint16_t ofs, uint8_t count, const char *dir,
                           char *dir_out, size_t dir_size, char *name_out, size_t name_size) {
@@ -653,7 +486,7 @@ static bool kg2_find_file(const core_file_t *cf, int type, uint16_t ofs, uint8_t
   return false;
 }
 
-// kgo2: the sections of this board; the user's state is not in the file (the defaults here)
+// the sections of this board; the user's state is not in the file (the defaults here)
 static void kg2_read(const core_file_t *cf) {
   core_state_begin();
   uint8_t rec[KG2_ITEM_SIZE];
@@ -745,7 +578,7 @@ static void kg2_read(const core_file_t *cf) {
     o->keys[0] = it.keys[0];
     o->keys[1] = it.keys[1];
     core_file_str(&file1, cf, it.key, o->key, sizeof(o->key));
-    // a text line has up to 32 chars: the second half in hotkey, as kgo1
+    // a text line has up to 32 chars: the second half in hotkey
     char text[33];
     core_file_str(&file1, cf, it.name, text, sizeof(text));
     snprintf(o->name, sizeof(o->name), "%s", text);
@@ -790,7 +623,6 @@ static void kg2_read(const core_file_t *cf) {
       fs->readonly = (it.flags & KG2_ITEM_READONLY) != 0;
       fs->sd2 = it.type == CORE_OSD_TYPE_FILEMOUNTER && (it.flags & KG2_ITEM_SD2) != 0;
       fs->is_mounted = false;
-      fs->offset_dir = fs->offset_filename = 0; // kgo2: nothing is written into the file
       core_file_str(&file1, cf, it.exts, fs->ext, sizeof(fs->ext));
       core_file_str(&file1, cf, it.dir, fs->dir, sizeof(fs->dir));
       kg_trim(fs->dir);
@@ -833,7 +665,7 @@ static void kg2_read(const core_file_t *cf) {
       }
     }
   }
-  // the conditions: the item they name -> its row, the option value -> its position, as kgo1
+  // the conditions: the item they name -> its row, the option value -> its position
   for (uint8_t i = 0; i < core.osd_len; i++) {
     core_osd_t *o = &core.osd[i];
     if (o->cond_item == 0) continue;
@@ -860,10 +692,9 @@ void read_core(const char* filename) {
     halt("Unable to open bitstream file to read");
   }
   core_file_t cf;
-  if (!core_file_open(&file1, filename, &cf)) {
+  if (!core_file_open(&file1, &cf)) {
     halt("Not a core file of this board");
   }
-  core.format = cf.format;
 
   {
     FILINFO fi; // the name as it is on the card
@@ -879,13 +710,8 @@ void read_core(const char* filename) {
   for (uint8_t i=0; i<MAX_FILE_SLOTS; i++) { file_slots[i].is_mounted = false; file_slots[i].readonly = false; file_slots[i].sd2 = false; }
   eeprom_dirty = 0;
 
-  if (cf.format == CORE_FORMAT_KGO2) {
-    kg2_read(&cf);
-    core_state_load(); // the user's values: /config/<id>.ini, .eep
-  } else {
-    kg1_read(&cf);
-  }
-  d_printf("Core format: kgo%u", cf.format); d_println();
+  kg2_read(&cf);
+  core_state_load(); // the user's values: /config/<id>.ini, .eep
 
   // show OSD on boot (only for boot and fileloader cores)
   is_osd = false;
@@ -992,7 +818,7 @@ void read_roms(const char* filename) {
   }
 
   core_file_t cf;
-  if (!core_file_open(&file1, filename, &cf)) {
+  if (!core_file_open(&file1, &cf)) {
     halt("Not a core file of this board");
   }
   uint32_t roms_len = cf.roms_len;
@@ -1007,20 +833,11 @@ void read_roms(const char* filename) {
   uint32_t rom_idx = 0;
   while (roms_len > 0) {
     uint32_t rom_pos = cf.roms_ofs + offset;
-    uint8_t rom_hdr[KG_ROM_BLOCK_HEADER_SIZE] = {0};
+    uint8_t rom_hdr[KG2_ROM_BLOCK_HEADER_SIZE] = {0};
     file_seek(rom_pos);
     file_read_bytes((char*) rom_hdr, sizeof(rom_hdr));
-    kg_rom_block_t rom;
-    bool rom_valid;
-    if (cf.format == CORE_FORMAT_KGO2) { // little-endian
-      kg2_rom_block_t r2;
-      rom_valid = kg2_rom_block_parse(rom_hdr, roms_len, &r2);
-      rom.len = r2.len;
-      rom.addr = r2.addr;
-      rom.external = r2.external;
-    } else {
-      rom_valid = kg_rom_block_parse(rom_hdr, roms_len, &rom);
-    }
+    kg2_rom_block_t rom;
+    bool rom_valid = kg2_rom_block_parse(rom_hdr, roms_len, &rom);
     uint32_t rom_len = rom.len;
     bool rom_is_external = rom.external;
     uint32_t rom_addr = rom.addr;
@@ -1036,7 +853,7 @@ void read_roms(const char* filename) {
       // external rom block contains a rom filename (rom_len bytes) instead of a rom data
       char rom_filename[256];
       size_t name_len = (rom_len < sizeof(rom_filename)) ? rom_len : sizeof(rom_filename) - 1;
-      file_seek(rom_pos + KG_ROM_BLOCK_HEADER_SIZE);
+      file_seek(rom_pos + KG2_ROM_BLOCK_HEADER_SIZE);
       name_len = file_read_bytes(rom_filename, name_len);
       rom_filename[name_len] = '\0';
       d_print("External ROM "); d_println(rom_filename);
@@ -1048,11 +865,11 @@ void read_roms(const char* filename) {
         dialog_load_rom_missing(rom_idx);
       }
     } else {
-      file_seek(rom_pos + KG_ROM_BLOCK_HEADER_SIZE);
+      file_seek(rom_pos + KG2_ROM_BLOCK_HEADER_SIZE);
       rom_bytes += core_send_file(&file1, rom_len, LINK_LOAD_ROM, rom_addr, rom_popup ? rom_progress : NULL, &rom_idx, NULL);
     }
-    offset = offset + rom_len + KG_ROM_BLOCK_HEADER_SIZE;
-    roms_len = roms_len - rom_len - KG_ROM_BLOCK_HEADER_SIZE;
+    offset = offset + rom_len + KG2_ROM_BLOCK_HEADER_SIZE;
+    roms_len = roms_len - rom_len - KG2_ROM_BLOCK_HEADER_SIZE;
     rom_idx++;
     if (roms_len > 0 && rom_popup) {
       dialog_load_rom(rom_idx); // next rom
@@ -1062,8 +879,7 @@ void read_roms(const char* filename) {
   link_load_end(LINK_LOAD_ROM);
 
   if (rom_bytes > 0) {
-    d_printf("ROMs: %lu bytes in %lu ms (%s)", (unsigned long) rom_bytes, (unsigned long) ms_since(rom_timer),
-      link_mode_name());
+    d_printf("ROMs: %lu bytes in %lu ms", (unsigned long) rom_bytes, (unsigned long) ms_since(rom_timer));
     d_println();
   }
 

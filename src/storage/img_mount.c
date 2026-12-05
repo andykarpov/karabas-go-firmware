@@ -75,7 +75,6 @@ static int fdd_chng(uint8_t drive) {
 }
 
 void img_register_handlers() {
-  link_img_begin();
   link_img_on_fdd_chng(fdd_chng);
   ide_hdd_register();
 }
@@ -245,15 +244,12 @@ static bool img_serve() {
   uint8_t slot = req.slot;
   uint32_t lba = req.lba;
   uint8_t req_op = req.op;
-  bool req_complete = req.complete;
   bool ok = false;
   uint8_t res = 0; // the answer, if not done / error
   bool dropped = false; // a write to a write protected image
   const char *what = req_op == IMG_REQ_WRITE ? "wr" : "rd";
   spi_bus_lock(); // the sector and its result stay together on the link
-  if (!req_complete) {
-    what = "incomplete request"; // a lost IMG_LBA byte: the core asks again
-  } else if (slot == td_slot) {
+  if (slot == td_slot) {
     ok = td_serve(slot, req_op, lba, &what);
   } else if (slot < MAX_FILE_SLOTS) {
     FIL *f = &file_slots[slot].file;
@@ -282,12 +278,12 @@ static bool img_serve() {
   if (res == 0) res = ok ? IMG_RES_DONE : IMG_RES_ERROR;
   else ok = true; // a write protected write: answered, logged once per mount
   link_img_done(slot, res);
-  if (req_complete) matrix_drive_access(slot, lba, req_op == IMG_REQ_WRITE);
+  matrix_drive_access(slot, lba, req_op == IMG_REQ_WRITE);
   uint32_t end_us = us_now();
   uint32_t wait_us = serve_us - req.start_us, took_us = end_us - serve_us;
   if (!ok) {
-    d_printf("Image slot %d: %s %lu FAILED, wait %lu us, %lu us, lba bytes %x", slot, what, (unsigned long) lba,
-      (unsigned long) wait_us, (unsigned long) took_us, req.parts);
+    d_printf("Image slot %d: %s %lu FAILED, wait %lu us, %lu us", slot, what, (unsigned long) lba,
+      (unsigned long) wait_us, (unsigned long) took_us);
     d_println();
   } else {
     if (log_rd + log_wr == 0) log_first_ms = ms_now();
@@ -338,10 +334,7 @@ void img_tick() {
     if (td_slot >= 0 && ms_now() - td_probe_ms >= TD_PROBE_MS) td_probe();
     return;
   }
-  if (!img_serve()) {
-    link_img_expire(100000); // a request that never ended: the core sends it again
-    return;
-  }
+  if (!img_serve()) return;
   // a track is read sector by sector: keep polling for the next request for a while, but give
   // the main loop its turn now and then
   uint32_t t = us_now();

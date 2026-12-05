@@ -129,12 +129,11 @@ uint32_t fpga_send(const char* filename) {
     halt("Unable to open bitstream file to read");
   }
 
-  // the bitstream of this board (kgo1: at FILE_POS_BITSTREAM_START, kgo2: its section)
+  // the bitstream of this board (its section)
   core_file_t cf;
-  if (!core_file_open(&file1, filename, &cf)) {
+  if (!core_file_open(&file1, &cf)) {
     halt("Not a core file of this board");
   }
-  link_select(cf.link);
   uint32_t total = cf.bitstream_len;
   d_printf("Bitstream size: %lu", (unsigned long) total); d_println();
   file_seek(cf.bitstream_ofs);

@@ -327,22 +327,6 @@ bool save_setup(const setup_t *s) {
   return true;
 }
 
-bool settings_ini_get(const char *section, const char *key, char *buf, size_t size) {
-  if (!has_sd || msc_active()) return false;
-  size_t len;
-  char *text = sd_read_all(INI_FILE, INI_MAX, &len);
-  if (!text) return false;
-  bool ok = kg_ini_valid(text, len, INI_LINE_BUF) && kg_ini_get(text, len, section, key, buf, size);
-  free(text);
-  return ok;
-}
-
-bool settings_ini_set(const char *section, const char *key, const char *value) {
-  if (!kg_ini_line_fits(key, value)) return false;
-  kg_ini_item_t item = { section, key, value, false };
-  return ini_write(&item, 1);
-}
-
 // karabas.ini read before the PC gets the card (msc mode): the boot menu draws its msc screen in the colours of
 // the ini (CFG GET), as the FT812 menu did from hw_setup
 static char *msc_ini = NULL;

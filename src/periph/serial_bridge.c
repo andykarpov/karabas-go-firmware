@@ -10,8 +10,8 @@
 // USB CDC serial <-> core UART bridge (TS ZiFi and ZX Evo RS232).
 // The port of the core UART: CDC 1 (Linux ...-if02, "Karabas core serial"), or a USB-UART adapter
 // plugged into the USB host (periph/usb_uart) instead of it: bytes 1:1 both ways, no AT parser, no
-// log, no pacing (link v2: as many as the core takes, link_uart_room(); the rest waits in the USB
-// fifo; link v1: one byte per line time). CDC 0, the control port, has the log, DIAG and the
+// log, no pacing (as many as the core takes, link_uart_room(); the rest waits in the USB fifo).
+// CDC 0, the control port, has the log, DIAG and the
 // AT+KARABAS lines only: its other bytes are dropped, and the core UART does not reach it (the old
 // bridge to the core UART there is gone since 2026-11-19).
 // AT+KARABAS=<cmd> lines from the host are not forwarded, the firmware answers them:
@@ -108,14 +108,9 @@ static void core_out(uint8_t data) {
   if (tud_cdc_n_connected(1)) tud_cdc_n_write(1, &data, 1);
 }
 
-// CDC 1 or the adapter -> the core: link v2 as many as the core takes, link v1 one byte per line time
-static unsigned long clean_last = 0;
+// CDC 1 or the adapter -> the core: as many as the core takes
 static void clean_tick(bool adapter) {
   int room = link_uart_room();
-  if (room < 0) {
-    if (us_now() - clean_last < 10 * 1e6 / serial_speed) return;
-    room = 1;
-  }
   if (room > 64) room = 64;
   for (int i = 0; i < room; i++) {
     int c;
@@ -123,7 +118,6 @@ static void clean_tick(bool adapter) {
     else c = tud_cdc_n_available(1) > 0 ? tud_cdc_n_read_char(1) : -1;
     if (c < 0) break;
     link_uart_put((uint8_t) c);
-    clean_last = us_now();
   }
 }
 
@@ -156,7 +150,7 @@ static void at_list_cores() {
     if (!(fi.fattrib & AM_DIR) && core_file_is_core(fi.fname) && (f = sd_tmp_open(fi.fname, FA_READ)) != NULL) {
       core_file_t cf;
       core_list_item_t c;
-      if (core_file_open(f, fi.fname, &cf)) { // a .kg of other boards is left out
+      if (core_file_open(f, &cf)) { // a .kg of other boards is left out
         core_file_info(f, &cf, &c);
         char line[160];
         snprintf(line, sizeof(line), "+KARABAS:%s;%s;%s;%s\r\n", fi.fname, c.id, c.name, c.build);

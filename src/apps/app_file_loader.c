@@ -243,8 +243,8 @@ void app_file_loader_send_file(uint16_t file_id) {
   spi_bus_unlock();
 
   sd_close(&file1);
-  d_printf("Sent %lu bytes in %lu ms (%s), crc32 %08lx", (unsigned long) cnt, (unsigned long) ms_since(send_timer),
-    link_mode_name(), (unsigned long) kg_crc32_final(crc)); d_println();
+  d_printf("Sent %lu bytes in %lu ms, crc32 %08lx", (unsigned long) cnt, (unsigned long) ms_since(send_timer),
+    (unsigned long) kg_crc32_final(crc)); d_println();
   ms_delay(100);
 
   // reload menu

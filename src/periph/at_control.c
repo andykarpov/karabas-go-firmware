@@ -122,7 +122,7 @@ static bool core_find(const char *what, char *file, size_t size, uint8_t *type) 
     if ((f = sd_tmp_open(fi.fname, FA_READ)) == NULL) continue;
     core_file_t cf;
     core_list_item_t c;
-    bool ok = core_file_open(f, fi.fname, &cf); // a .kg of other boards is left out
+    bool ok = core_file_open(f, &cf); // a .kg of other boards is left out
     if (ok) core_file_info(f, &cf, &c);
     sd_tmp_close();
     if (!ok || strlen(fi.fname) >= size) continue;

@@ -15,10 +15,6 @@ void load_setup();
 // keeping the rest of the file, then sets hw_setup to s
 bool save_setup(const setup_t *s);
 
-// one value of karabas.ini outside setup_t (APP only): read from the file on the SD card, and
-// written into it (false if key=value does not fit in a line, or the save failed)
-bool settings_ini_get(const char *section, const char *key, char *buf, size_t size);
-bool settings_ini_set(const char *section, const char *key, const char *value);
 // karabas.ini as a whole (free() it; NULL: no card, MSC, or not valid), and several values written
 // at once (one rewrite of the file)
 char *settings_ini_text(size_t *len);

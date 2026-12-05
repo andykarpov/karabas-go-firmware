@@ -30,8 +30,6 @@ typedef struct {
 	char ext[256];
 	char dir[256];
 	char filename[256];
-	uint32_t offset_dir; // core file pos to write dir name
-	uint32_t offset_filename; // core file pos to write file name
 	bool readonly;            // kgo2 "readonly": the image is never written (CORE_OSD_FLAG_READONLY)
 	bool wp;                  // the mounted image is write protected (readonly, or a read only file)
 	bool sd2;                 // kgo2 "sd2": the slot has the second SD card too (lib/common/two_disks.h)
@@ -61,9 +59,9 @@ typedef struct {
 	uint8_t open_page; // a page entry: the page it opens
 	uint8_t cond_item; // the switch the item depends on + 1, 0: none
 	uint8_t cond;      // CORE_OSD_COND_*
-	uint8_t sw;        // the CMD_SWITCHES number (kgo1: the position), 255: none
+	uint8_t sw;        // the switch number of SYS SETVAL, 255: none
 	uint8_t radio_item; // a radio row: its switch; the option is the distance from it - 1
-	uint8_t opt_value[MAX_OSD_ITEM_OPTIONS]; // the byte sent for an option (kgo1: its position)
+	uint8_t opt_value[MAX_OSD_ITEM_OPTIONS]; // the byte sent for an option
 	char key[16+1];    // kgo2: the key of the item (the user's settings)
 } core_osd_t;
 
@@ -110,12 +108,11 @@ typedef struct {
 	uint8_t osd_len;
 	core_eeprom_t eeprom[MAX_EEPROM_ITEMS];
 	bool osd_need_save;
-	uint8_t format;      // CORE_FORMAT_KGO1 / KGO2 (fpga/core_file.h)
 	char dir[256];       // the start dir of the file loader
 	char save_dir[256];  // backup RAM files (FILE_POS_SAVE_DIR)
 	char save_name[33];  // kgo2: their name (loader save_name), "" the name of the game
 	char loader_file[256]; // kgo2: the default file of the loader (its full path), "" none
-	bool loader_autoload;  // the last / default file is loaded at the start (kgo1: always)
+	bool loader_autoload;  // the last / default file is loaded at the start
 	core_btn_t btn[CORE_BUTTONS];
 //	char last_file[32+1];
 	uint16_t last_file_id;
