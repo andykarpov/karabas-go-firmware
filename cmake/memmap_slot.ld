@@ -28,7 +28,7 @@
 MEMORY
 {
     /* slot A of the flash (lib/common/fw_slots.h): after the bootloader and the header page */
-    FLASH(rx) : ORIGIN = 0x10010100, LENGTH = 0x3FFF00
+    FLASH(rx) : ORIGIN = 0x10010100, LENGTH = 0xEFF00
     RAM(rwx) : ORIGIN =  0x20000000, LENGTH = 256k
     SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k
     SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k

@@ -145,6 +145,7 @@ static void karabas_setup()
   // debug=0 (the default): the boot log so far is dropped, or the main loop would send it as
   // soon as a terminal opens the port
   load_setup(); // debug=0: the buffer of the boot log goes (debug_out_enable())
+  fw_flash_log();
 
   // msc mode asked by the reboot before (AT+KARABAS=msc, the msc button action)
   msc_check_boot();

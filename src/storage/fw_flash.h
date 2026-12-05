@@ -8,6 +8,8 @@
 
 // in main() before the scheduler: the flash asked its size (JEDEC id)
 void fw_flash_init(void);
+// the log line of fw_flash_init (in main() the log is not on yet: after load_setup())
+void fw_flash_log(void);
 // the flash has the room of the slots: the boot menu may offer the firmware update (SYS INFO)
 bool fw_flash_slots(void);
 // the image in f (opened, at any position) into slot B. FW_ST_UNFIT / FW_ST_IO: refused before

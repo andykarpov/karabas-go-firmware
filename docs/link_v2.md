@@ -303,7 +303,7 @@ Services (`src/fpga/rpc_server.c`; the plan of the menu: karabas-go-core-menu `d
 
 | Service | F | Name | In | Out |
 |---|---|---|---|---|
-| 0 SYS | 0 | `INFO` | | firmware build (8), board, RPC version, services (2), USB drive mode (0 none, 1 SD, 2 SD2, 3 SD2 not found; an older firmware sends 12 bytes), flags (bit 0: the firmware runs from the slots of the bootloader, `lib/common/fw_slots.h`, and the flash has room for slot B: `UPDATE` `FW_BEGIN` / `FW_APPLY` work; an older firmware sends 13 bytes) |
+| 0 SYS | 0 | `INFO` | | firmware build (8), board, RPC version, services (2), USB drive mode (0 none, 1 SD, 2 SD2, 3 SD2 not found; an older firmware sends 12 bytes), flags (bit 0: the firmware runs from the slots of a bootloader of its layout, `lib/common/fw_slots.h`, and the flash has room for slot B: `UPDATE` `FW_BEGIN` / `FW_APPLY` work; bit 1: the firmware takes the images of layout 2 (all in 2 MB): v26120501 sets bit 0 without it and refuses them, args (2), so the menu tells to update it once through BOOTSEL; an older firmware sends 13 bytes) |
 | | 1 | `TIME_GET` | | year (2), month, day, hour, minute, second, weekday |
 | | 2 | `TIME_SET` | as `TIME_GET` | |
 | | 3 | `I2C_SCAN` | | 16 bytes: bit a % 8 of byte a / 8 = the device at address a answers (0x08..0x77; the board test core: RTC 68, EEPROM 50, LED matrix 70 / 71, the I/O extender of the Go 41) |
