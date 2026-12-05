@@ -102,6 +102,10 @@ void link_event_push(uint8_t kind, uint8_t idx, uint8_t val) {
   }
 }
 
+uint32_t link_event_room(void) {
+  return SPI_EVENT_QUEUE_SIZE - queue_get_level(&spi_event_queue);
+}
+
 bool link_queue_pop(queue_spi_t *packet) {
   return queue_try_remove(&spi_event_queue, packet);
 }

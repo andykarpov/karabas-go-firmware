@@ -22,6 +22,13 @@
 #define CFG_TUD_CDC_EP_BUFSIZE      64
 
 #define CFG_TUD_MSC                 1
+
+// USB MIDI (src/usb/midi_device): the PC <-> PORT 2 of the core; a bank dump of the core (4104
+// bytes, 255 per link read) waits in the tx fifo
+#define CFG_TUD_MIDI                1
+#define CFG_TUD_MIDI_RX_BUFSIZE     64
+#define CFG_TUD_MIDI_TX_BUFSIZE     1024
+#define CFG_TUD_MIDI_EP_BUFSIZE     64
 // the read / write callbacks get up to 4 KB (8 sectors) at a time
 #define CFG_TUD_MSC_EP_BUFSIZE      4096
 

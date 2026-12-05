@@ -25,6 +25,7 @@ void link_poll();                         // once per main loop: the events of t
 // forwarded by the INPUT task
 void link_event_push(uint8_t kind, uint8_t idx, uint8_t val);
 bool link_queue_pop(queue_spi_t *packet);
+uint32_t link_event_room(void);   // the free places of the event queue (link_event_push)
 void link_report_drops();
 
 // link v2 (docs/link_v2.md)

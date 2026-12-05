@@ -96,7 +96,7 @@ Commands that the core does not know must be ignored.
 | `0D` | `CMD_FILEDATA` | address bits 7..0 | file byte | |
 | `0E` | `CMD_FILELOADER` | 0 | bit 0 reset, bit 1 active | `3` then `2` before the file, `0` after it. |
 | `14` | `CMD_PRINTER_STATUS` | 0 | printer status | USB printer, see section 6. |
-| `16` | `CMD_MIDI` | byte counter (+1 per byte, wraps) | MIDI byte | From a USB MIDI keyboard, only to cores with caps bit 4. A plain MIDI stream without running status; SysEx, `F8` (clock) and `FE` (active sensing) are dropped. A gap in the counter means lost bytes. Sent while the OSD is open too. |
+| `16` | `CMD_MIDI` | byte counter (+1 per byte, wraps) | MIDI byte | From a USB MIDI keyboard and from the PC (the USB MIDI interface of the board), only to cores with caps bit 4. A plain MIDI stream without running status; from the keyboard SysEx, `F8` (clock) and `FE` (active sensing) are dropped, from the PC everything passes (SysEx whole: the keyboard waits for its end). A gap in the counter means lost bytes. Sent while the OSD is open too. |
 | `20` | `CMD_OSD` | register | value | OSD overlay, see section 6. |
 | `40` | `CMD_IMG_SLOT` | 0 | slot | File mounter (`F` OSD items), see section 6. |
 | `41` | `CMD_IMG_SIZE` | byte index 0..7 | image size (LE) | First 0 (eject), then the real size. The core takes the image at byte 7. |

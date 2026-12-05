@@ -1,6 +1,7 @@
 #include "main.h"
 #include "fpga/link_api.h"
 #include "storage/img_mount.h"
+#include "usb/midi_device.h"
 
 // link_api.h on the packets of docs/link_v2.md, through the transport of link.c.
 
@@ -408,7 +409,7 @@ void link_img_on_fdd_chng(int (*cb)(uint8_t drive)) {
 
 // ---- PORT ----
 //
-// PORT n (0 USB serial, 1 ESP8266, 2 MIDI IN, 3 printer). A byte to the core waits for room
+// PORT n (0 USB serial, 1 ESP8266, 2 MIDI: in from the keyboard / the PC, out to the PC, 3 printer). A byte to the core waits for room
 // in its fifo (STATUS rx free, asked again only when the room seen is used up); the bytes of the
 // core come on IRQ bit 5 (v2_port_service).
 
@@ -563,7 +564,7 @@ void link_osd2_popup(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t place, 
 static uint16_t v2_uart_div = 0;
 static void v2_port_service(void) {
   for (uint8_t port = 0; port < 4; port++) {
-    if (!(v2_ports & (1 << port)) || port == 2) continue; // MIDI IN has no bytes back
+    if (!(v2_ports & (1 << port))) continue;
     uint8_t st[6];
     v2_port_status(port, st);
     v2_free[port] = st[0];
@@ -576,6 +577,10 @@ static void v2_port_service(void) {
       }
     }
     uint8_t n = st[1];
+    if (port == 2) {
+      const uint32_t room = midi_device_core_room();
+      if (n > room) n = (uint8_t) room;
+    }
     if (n == 0) continue;
     static uint8_t rx[255];
     const uint8_t tx[5] = { T_PORT, 0x03, port, n, 0 };
@@ -588,6 +593,7 @@ static void v2_port_service(void) {
         default: break;
       }
     }
+    if (port == 2) midi_device_from_core(rx, n); // MIDI out of the core: to the PC (USB MIDI)
     if (port == 3 && printer_req_cb) printer_req_cb();
   }
 }

@@ -2,6 +2,7 @@
 #include "diag.h"
 #include "usb_diag.h"
 #include "usb/midi_host.h"
+#include "usb/midi_device.h"
 
 #if DIAG_STATS
 
@@ -73,6 +74,12 @@ void diag_tick() {
   if (midi.mounted || midi.rx) {
     d_printf(" | midi %s rx %lu sent %lu skipped %lu", midi.mounted ? "on" : "off", (unsigned long) midi.rx,
       (unsigned long) midi.sent, (unsigned long) midi.skipped);
+  }
+  midi_device_stats_t mdev;
+  midi_device_stats(&mdev);
+  if (mdev.mounted || mdev.pc_rx || mdev.core_rx) {
+    d_printf(" | midi pc %s rx %lu tx %lu core %lu lost %lu", mdev.mounted ? "on" : "off", (unsigned long) mdev.pc_rx,
+      (unsigned long) mdev.pc_tx, (unsigned long) mdev.core_rx, (unsigned long) mdev.dropped);
   }
   usb_uart_stats_t uart;
   usb_uart_stats(&uart);
