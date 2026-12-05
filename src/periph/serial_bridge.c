@@ -274,10 +274,8 @@ static void esp_write_host_bytes() {
   esp_serial_write((const uint8_t *) out, kg_crlf(&esp_crlf, at_parser.out, at_parser.out_len, out));
 }
 
-// esp mode: host <-> ESP8266 uart, except while Setup Wi-Fi waits for a reply of the module
+// esp mode: host <-> ESP8266 uart
 static void esp_tick() {
-  if (esp_at_busy()) return;
-
   uint8_t buf[64];
   int n = 0;
   while (n < (int) sizeof(buf) && esp_serial_available() > 0) buf[n++] = (uint8_t) esp_serial_read();

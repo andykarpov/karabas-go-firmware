@@ -110,7 +110,7 @@ void load_setup() {
     if (ini_get("ft812", "video_mode", buffer, bufferLen)) {
       hw_setup.ft_video_mode = strtoul(buffer, 0, 10);
       // 0 640x480@60, 1 800x600@60; the other modes of older firmware are gone
-      if (hw_setup.ft_video_mode >= ft_mode_count()) hw_setup.ft_video_mode = 0;
+      if (hw_setup.ft_video_mode > 1) hw_setup.ft_video_mode = 0;
     }
     // a key the file does not have keeps its default (it was 0 here: an ini without the key had
     // no start sound and an autoload timeout of 0)
