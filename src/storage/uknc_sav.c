@@ -3,7 +3,6 @@
 #include "uknc_sav.h"
 #include "file_name.h"
 #include "rt11_volume.h"
-#include "ui/ui_draw.h"
 #include "apps/app_core.h"
 #include "diag/hang_diag.h"
 

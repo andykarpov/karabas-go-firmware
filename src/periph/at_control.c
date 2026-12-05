@@ -122,7 +122,7 @@ static bool core_find(const char *what, char *file, size_t size, uint8_t *type) 
     if ((f = sd_tmp_open(fi.fname, FA_READ)) == NULL) continue;
     core_file_t cf;
     core_list_item_t c;
-    bool ok = core_file_open(f, fi.fname, &cf); // a .kg of other boards is left out
+    bool ok = core_file_open(f, &cf); // a .kg of other boards is left out
     if (ok) core_file_info(f, &cf, &c);
     sd_tmp_close();
     if (!ok || strlen(fi.fname) >= size) continue;
@@ -214,11 +214,11 @@ static void print_item(uint8_t i) {
   } else if (o->type == CORE_OSD_TYPE_TRIGGER) {
     serial_host_print("-;;");
   } else {
-    snprintf(line, sizeof(line), "%u;%s;", o->val, o->val < o->options_len ? o->options[o->val].name : "");
+    snprintf(line, sizeof(line), "%u;%s;", o->val, core_osd_option(o, o->val));
     serial_host_print(line);
     for (uint8_t n = 0; n < o->options_len; n++) {
       if (n) serial_host_print("|");
-      serial_host_print(o->options[n].name);
+      serial_host_print(core_osd_option(o, n));
     }
   }
   serial_host_print("\r\n");
@@ -253,7 +253,7 @@ static bool set_option(uint8_t pos, const char *value) {
     n = atoi(value);
   } else {
     for (uint8_t i = 0; i < o->options_len && n < 0; i++) {
-      if (strcasecmp(o->options[i].name, value) == 0) n = i;
+      if (strcasecmp(core_osd_option(o, i), value) == 0) n = i;
     }
   }
   if (n < 0 || n >= o->options_len) return false;
@@ -342,7 +342,10 @@ bool at_control_command(const char *arg) {
   else if ((v = after(arg, "usbhub:"))) reply(at_usbhub(v));
   else if ((v = after(arg, "debug:"))) {
     bool ok = strcmp(v, "0") == 0 || strcmp(v, "1") == 0;
-    if (ok) hw_setup.debug_enabled = v[0] == '1';
+    if (ok) {
+      hw_setup.debug_enabled = v[0] == '1';
+      debug_out_enable(hw_setup.debug_enabled);
+    }
     reply(ok);
   }
   else if (strcasecmp(arg, "sync") == 0) {

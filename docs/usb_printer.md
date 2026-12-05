@@ -85,14 +85,14 @@ All writes/reset operations must go through the service once integrated. Direct
 `printer_host_write()` calls bypass its completion accounting. Raw driver access
 remains for tests and USB-task internals. Bulk IN is not consumed by the service.
 The MCU SPI adapter (`src/periph/printer_link.c`) accepts raw bytes with command
-`0x13` and reports BUSY in bit 7 using command `0x14` (link v1; on link v2 the
+`0x13` and reports BUSY in bit 7 using command `0x14` (link v1, history; on link v2 the
 printer is PORT 3: `GET` and `PSTAT`, [link_v2.md](link_v2.md) section 5.6). It includes a core-switch
 hook and an atomic session-checked enqueue. See the USB printer sequence in
 [protocol.md](protocol.md) / [protocol.ru.md](protocol.ru.md) for frame fields,
 status-only flow control. There are no per-byte acknowledgements or SPI reset
 commands. OSD controls remain to be added.
 
-Once a link v1 core has used a printer command, the MCU repeats `14 00 ss` every
+Once a core has used a printer command, the MCU repeats the status (`PSTAT`) every
 100 ms, including unchanged READY/BUSY. This repairs a lost status update;
 it does not acknowledge individual bytes or change the 1 s USB status poll.
 The GO PROFI MCU HDL also retries an unanswered status query after 2,800,000

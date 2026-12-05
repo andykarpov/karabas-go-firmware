@@ -3,23 +3,19 @@
 #include "types.h"
 #include "main.h"
 #include "ui/dialog.h"
-#include "osd.h"
 #include "input/usb_hid_keys.h"
 #include "input/sega.h"
 #include "apps/app_file_loader.h"
 #include "ui/sorts.h"
 #include "file_name.h"
-#include "ui/ui_draw.h"
 #include "ui/file_browser.h"
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 
 // The dirs: core.dir (make_core "dir") is where the browser starts, the user can go anywhere on
-// the card from it ("/", "../", the subdirs; Backspace up, H back to core.dir). The dir of the
-// last loaded file is kept in karabas.ini, [fileloader] <core id>=<dir> (no entry, or empty: the
-// start dir), and the id of the file in the core file (FILE_POS_FILELOADER_FILE): an id is an
-// index in its dir, so the two are written together, the ini first.
-#define INI_SECTION "fileloader"
+// the card from it ("/", "../", the subdirs; Backspace up, H back to core.dir). The last loaded
+// file is core.loader_file (/config/<id>.ini [loader] file, core_state), else the default file of
+// the core.
 
 static char start_dir[KG_PATH_MAX]; // core.dir, from the root
 static char cur_dir[KG_PATH_MAX];   // the dir of the list
@@ -35,44 +31,23 @@ static void dir_norm(char *dir, size_t size) {
   while (n > 1 && dir[n - 1] == '/') dir[--n] = '\0';
 }
 
-// the key of the core in karabas.ini: its id
-static void ini_key(char *out, size_t size) {
-  snprintf(out, size, "%s", core.id);
-  kg_trim(out);
-}
-
-// kgo2: the last file by its name (in ini_dir); its id is found when the list is read
+// the last file by its name (in ini_dir); its id is found when the list is read
 static char last_name[256];
 
-// the start dir and the dir of the last file (kgo1: karabas.ini; kgo2: the default file of the
-// core, the user's last file comes with step 3), if it can be opened
+// the start dir and the dir of the last file
 static void dirs_init(void) {
   snprintf(start_dir, sizeof(start_dir), "%s", core.dir);
   dir_norm(start_dir, sizeof(start_dir));
   snprintf(cur_dir, sizeof(cur_dir), "%s", start_dir);
   ini_dir[0] = '\0';
   last_name[0] = '\0';
-  if (core.format == CORE_FORMAT_KGO2) {
-    if (!core.loader_file[0]) return;
-    snprintf(ini_dir, sizeof(ini_dir), "%s", core.loader_file);
-    const char *slash = strrchr(core.loader_file, '/');
-    snprintf(last_name, sizeof(last_name), "%s", slash ? slash + 1 : core.loader_file);
-    kg_path_parent(ini_dir);
-    dir_norm(ini_dir, sizeof(ini_dir));
-    snprintf(cur_dir, sizeof(cur_dir), "%s", ini_dir);
-    return;
-  }
-  char key[sizeof(core.id)];
-  ini_key(key, sizeof(key));
-  if (!key[0] || !settings_ini_get(INI_SECTION, key, ini_dir, sizeof(ini_dir))) ini_dir[0] = '\0';
-  if (!ini_dir[0]) return;
+  if (!core.loader_file[0]) return;
+  snprintf(ini_dir, sizeof(ini_dir), "%s", core.loader_file);
+  const char *slash = strrchr(core.loader_file, '/');
+  snprintf(last_name, sizeof(last_name), "%s", slash ? slash + 1 : core.loader_file);
+  kg_path_parent(ini_dir);
   dir_norm(ini_dir, sizeof(ini_dir));
-  if (sd_opendir(&root1, ini_dir)) {
-    snprintf(cur_dir, sizeof(cur_dir), "%s", ini_dir);
-  } else {
-    d_printf("File loader: no dir %s, back to %s", ini_dir, start_dir); d_println();
-    core.last_file_id = 0; // its id was in that dir
-  }
+  snprintf(cur_dir, sizeof(cur_dir), "%s", ini_dir);
 }
 
 // dir is the one of the last file loaded
@@ -120,7 +95,7 @@ void app_file_loader_read_list(void) {
   if (!has_sd) {
     read_error("Check SD card");
   } else if (!opened) {
-    char b[UI_BOX_TEXT + 1];
+    char b[40];
     snprintf(b, sizeof(b), "Bad dir %s", cur_dir);
     d_println(b);
     read_error(b);
@@ -142,7 +117,7 @@ void app_file_loader_read_list(void) {
       if (sel_name[0] && strcasecmp(sel_name, fi.fname) == 0) name_id = id;
     } else if (kg_name_has_ext(fi.fname, core.file_extensions)) {
       fb_add_file(fi.fname, id);
-      // kgo2: the id of the last file, by its name
+      // the id of the last file, by its name
       if (in_last_dir && last_name[0] && strcmp(last_name, fi.fname) == 0) core.last_file_id = id;
     }
   }
@@ -151,7 +126,6 @@ void app_file_loader_read_list(void) {
   // dirs first, by name
   fb_sort();
   
-  dialog_box_clear();
   list_loaded = true;
 
   // the cursor on the dir we came up from, on the entry it was on, else on the last file loaded
@@ -177,95 +151,43 @@ void app_file_loader_read_list(void) {
   }
 }
 
-void app_file_loader_menu(uint8_t vpos) {
-  if (osd2_active()) {
-    char b[64];
-    int k = snprintf(b, sizeof(b), "Enter load  Bksp up  H home%s  ", core.osd_len > 0 ? "  O options" : "");
-    kg_exts_text(core.file_extensions, b + k, sizeof(b) - k);
-    fb_draw_v2(cur_dir, b);
-    return;
-  }
-  uint8_t y = fb_draw(vpos, cur_dir, true);
-  // the core's own menu (Tab or O) left of the page number, Esc right of it
-  if (core.osd_len > 0) {
-    osd_set_pos(0, y);
-    ui_hotkey("O", "ptions");
-  }
-  osd_set_pos(OSD_SIZE_X - 8, y);
-  ui_hotkey("Esc", " hide");
-  osd_update();
+void app_file_loader_menu(void) {
+  if (!osd2_active()) return;
+  char b[64];
+  int k = snprintf(b, sizeof(b), "Enter load  Bksp up  H home%s  ", core.osd_len > 0 ? "  O options" : "");
+  kg_exts_text(core.file_extensions, b + k, sizeof(b) - k);
+  fb_draw(cur_dir, b);
 }
 
 // initSD: read the list again (R); else only when it is not in the file browser
 void app_file_loader_overlay(bool initSD) {
-  if (osd2_active()) {
-    char title[80]; // the core and the dir (no hint lines)
-    char ex[32]; // the browser shows only these: said in the header
-    kg_exts_text(core.file_extensions, ex, 20);
-    snprintf(title, sizeof(title), "%s: %s", core.name, cur_dir);
-    ui2_screen_note(title, ex, false);
-    if (initSD || !list_loaded) app_file_loader_read_list();
-    snprintf(title, sizeof(title), "%s: %s", core.name, cur_dir);
-    ui2_screen_note(title, ex, false); // the box of the scan gone
-    app_file_loader_menu(APP_COREBROWSER_MENU_OFFSET);
-    return;
-  }
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_clear();
-  osd_header(core.build, core.id, HW_ID);
-  print_time();
-
-  // collect files from sd
-  if (initSD || !list_loaded) {
-    app_file_loader_read_list();
-  }
-
-  // the hints first: the dir row and the page number take the row of the hint line
-  char b[OSD_SIZE_X + 1] = "Files: ";
-  kg_exts_text(core.file_extensions, b + 7, OSD_SIZE_X - 7);
-  ui_hint(b[7] ? b : "Please use arrows to navigate", "Enter load/open, Bksp up, H home");
-  app_file_loader_menu(APP_COREBROWSER_MENU_OFFSET);
+  if (!osd2_active()) return;
+  char title[80]; // the core and the dir (no hint lines)
+  char ex[32]; // the browser shows only these: said in the header
+  kg_exts_text(core.file_extensions, ex, 20);
+  snprintf(title, sizeof(title), "%s: %s", core.name, cur_dir);
+  ui2_screen_note(title, ex, false);
+  if (initSD || !list_loaded) app_file_loader_read_list();
+  snprintf(title, sizeof(title), "%s: %s", core.name, cur_dir);
+  ui2_screen_note(title, ex, false); // the box of the scan gone
+  app_file_loader_menu();
 }
 
-// the file of the cursor is the last one: its dir into karabas.ini (only when it changed), its id
-// into the core file; an id without its dir in the ini is written as 0 (no autoload)
+// the file of the cursor is the last one: /config/<id>.ini [loader] file (core_state)
 void app_file_loader_save()
 {
-    uint16_t id = fb_id(fb_sel());
-    if (core.format == CORE_FORMAT_KGO2) {
-      // kgo2: the last file into /config/<id>.ini (core_state), nothing into the core file
-      FILINFO fi;
-      if (sd_opendir(&root1, cur_dir) && sd_find_id(&root1, id, &fi)) {
-        snprintf(ini_dir, sizeof(ini_dir), "%s", cur_dir);
-        snprintf(last_name, sizeof(last_name), "%s", fi.fname);
-        core.last_file_id = id;
-        char path[KG_PATH_MAX];
-        kg_path_join(path, sizeof(path), cur_dir, fi.fname);
-        kg_path_collapse(path);
-        snprintf(core.loader_file, sizeof(core.loader_file), "%s", path);
-        core_state_loader_file(path); // /config/<id>.ini [loader] file
-      }
-      return;
-    }
-    if (!ini_dir_is(cur_dir)) {
-      char key[sizeof(core.id)];
-      ini_key(key, sizeof(key));
-      // the start dir as an empty value: the core's own dir, also if make_core moves it
-      const char *v = strcmp(cur_dir, start_dir) == 0 ? "" : cur_dir;
-      if (key[0] && settings_ini_set(INI_SECTION, key, v)) {
-        snprintf(ini_dir, sizeof(ini_dir), "%s", v);
-      } else {
-        d_printf("File loader: the dir %s is not saved", cur_dir); d_println();
-        id = 0;
-      }
-    }
-    if (!sd_open(&file1, core.filename, FA_READ | FA_WRITE)) {
-      d_println("Unable to open bitstream file to write");
-      return;
-    }
+  uint16_t id = fb_id(fb_sel());
+  FILINFO fi;
+  if (sd_opendir(&root1, cur_dir) && sd_find_id(&root1, id, &fi)) {
+    snprintf(ini_dir, sizeof(ini_dir), "%s", cur_dir);
+    snprintf(last_name, sizeof(last_name), "%s", fi.fname);
     core.last_file_id = id;
-    file_write16(FILE_POS_FILELOADER_FILE, core.last_file_id);
-    sd_close(&file1);
+    char path[KG_PATH_MAX];
+    kg_path_join(path, sizeof(path), cur_dir, fi.fname);
+    kg_path_collapse(path);
+    snprintf(core.loader_file, sizeof(core.loader_file), "%s", path);
+    core_state_loader_file(path);
+  }
 }
 
 void app_file_loader_send_file(uint16_t file_id) {
@@ -321,8 +243,8 @@ void app_file_loader_send_file(uint16_t file_id) {
   spi_bus_unlock();
 
   sd_close(&file1);
-  d_printf("Sent %lu bytes in %lu ms (%s), crc32 %08lx", (unsigned long) cnt, (unsigned long) ms_since(send_timer),
-    link_mode_name(), (unsigned long) kg_crc32_final(crc)); d_println();
+  d_printf("Sent %lu bytes in %lu ms, crc32 %08lx", (unsigned long) cnt, (unsigned long) ms_since(send_timer),
+    (unsigned long) kg_crc32_final(crc)); d_println();
   ms_delay(100);
 
   // reload menu
@@ -415,6 +337,6 @@ void app_file_loader_on_keyboard() {
 
   // redraw file loader on keypress
   if (osd_state == state_file_loader) {
-    app_file_loader_menu(APP_COREBROWSER_MENU_OFFSET);
+    app_file_loader_menu();
   }
 }

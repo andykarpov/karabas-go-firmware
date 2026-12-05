@@ -18,11 +18,11 @@ Set `debug=1` in `karabas.ini` and keep a terminal on the USB serial port: most 
 - [ ] BOOT core with RPC (`Link v2: RPC version ...` in the log): the menu is drawn by the core, the firmware OSD stays closed; the core list (CORES SCAN / ITEM), long names, the `core_sort` order; a chosen core starts (`RPC: the boot menu starts ...`).
 - [ ] A `boot.kg` without RPC (an older one): the firmware shows `This boot.kg is too old` with its build; BTN2 makes the card a USB drive, a new `boot.kg` copied there starts after the eject.
 - [ ] An OSD core (tsconf): loads, its ROMs arrive (`ROM ... ms` with the link mode in the log), Win+Esc opens and closes the OSD.
-- [ ] A FILELOADER core (NES): the file list, a game loads, the last file is remembered (the id is written into the core file (kgo1) / `/config/<id>.ini` (kgo2)).
-- [x] A FILELOADER core with menu items (Mini G, NES, 2026-11-01): `Options` in the hint line (text OSD), Tab / O open the core menu, Esc on its main page goes back to the files (the cursor on the same file, the game is not loaded again), an F item hotkey opens the menu, Menu+Esc opens the files again.
+- [ ] A FILELOADER core (NES): the file list, a game loads, the last file is remembered (`/config/<id>.ini`).
+- [x] A FILELOADER core with menu items (Mini G, NES, 2026-11-01): Tab / O open the core menu, Esc on its main page goes back to the files (the cursor on the same file, the game is not loaded again), an F item hotkey opens the menu, Menu+Esc opens the files again.
 - [ ] A link v2 core (`Link v2: core answered in ...` in the log, no `Link v2: N v1 frames not sent`).
 - [ ] The bitmap OSD of a link v2 core: a core menu (check boxes, an option list, sub-pages) with Setup / About at its end, the dialogs (toast, progress, boxes) and About.
-- [ ] Link v1: a burst core (`FPGA caps` with burst in the log) and a classic one (old core, no caps answer).
+- [ ] A `.kg` without the v2 bitstream of the board (or a `.kg1`) is not in the core list.
 - [ ] A core with its own `spi_freq`.
 - [ ] The heaviest core (nanomig): loads, Kickstart autoload (`FL` item with `autoload`), runs.
 - [ ] Autoload (`[autoload]`): the boot menu counts down and starts the core once after power on, a key stops it; back in the menu by Ctrl+Alt+Backspace there is no countdown.
@@ -31,12 +31,12 @@ Set `debug=1` in `karabas.ini` and keep a terminal on the USB serial port: most 
 
 ## OSD
 
-- [ ] Switches change the core at once, are saved into the core file (kgo1) / `/config/<id>.ini` (kgo2) and come back after a reload.
+- [ ] Switches change the core at once, are saved into `/config/<id>.ini` and come back after a reload.
 - [ ] Hotkeys of OSD items (Ctrl+Alt+Del of tsconf).
 - [x] The key of a `Menu+key` hotkey does not reach the machine (Mini G, RK core, Specialist, 2026-11-08: `Menu+M` shows no `M` in the Monitor, also when Menu is released first; the switch still changes; F12 still resets). Ctrl+Alt+Del: same path as F12, not tried.
 - [ ] A tree menu (nanomig): Enter / Right open a `►` page, Esc goes back, the cursor is kept per page, the path in the title row; a `show_if` item appears and an `enable_if` item turns grey with its switch; a hotkey of an item on another page opens that page. A flat core (tsconf) looks as before.
 - [ ] Long lists: the scrollbar in the last column of the file browser (a slot per page) and the core menu (a thumb at most half the track); no scrollbar and no empty column when the list fits; the core menu scrolls with the cursor.
-- [ ] `F` / `FL` browsers list the dirs (cyan, ending with `/`) and only the files with the item's extensions ("Files: ..." on the hint row of the text OSD).
+- [ ] `F` / `FL` browsers list the dirs (cyan, ending with `/`) and only the files with the item's extensions (in the header instead of the clock).
 - [ ] `F` slots: mount, eject, the browser starts in the dir of the last image (disk 2 after disk 1), Esc to the slot's own dir.
 - [ ] The file mounter reads and writes (a disk image written by the core keeps its data after a reload).
 - [ ] `.sav` (NES with `CAPS_BK`): created in `saves/`, kept after another game, another core, the reboot hotkey.
@@ -101,8 +101,8 @@ Set `debug=1` in `karabas.ini` and keep a terminal on the USB serial port: most 
 
 ## Diagnostics
 
-- [ ] The text OSD header shows the FPGA build and the firmware build in turn (3 s; bitmap OSD: About); `AT+KARABAS=version`.
-- [ ] `debug=0`: no log, nothing slower. `debug=1`: the boot log is kept until a terminal opens the port.
+- [ ] About shows the FPGA build and the firmware build; `AT+KARABAS=version`.
+- [ ] `debug=0`: no log, nothing slower, the log buffer freed (DIAG free heap 8 KB more). `debug=1`: the boot log is kept until a terminal opens the port; `AT+KARABAS=debug:1` / `debug:0` take and free the buffer.
 - [ ] A CDC flood (a heavy log) with keys typed: no hang, no reset of the port.
 - [ ] The watchdog (`debug=1`, `[setup] watchdog=1`): a hang reboots and the next boot logs `Last boot hung: ...`.
 

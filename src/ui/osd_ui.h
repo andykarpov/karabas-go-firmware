@@ -3,7 +3,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "osd.h"
 #include "ms_time.h"
 #include "tusb.h"
 #include "input/sega.h"
@@ -24,7 +23,7 @@ extern bool ui_repeat;
 
 void osd_handle(bool force);
 void ui_on_keyboard();
-void ui_popup_start(uint8_t i);
+void ui_popup_start(void); // the popup on screen is hidden after 500 ms
 void ui_tick();
 // hide the OSD of a core; is_osd goes off 200 ms later (the Esc of the menu does not reach the core)
 void ui_osd_hide();
@@ -34,9 +33,6 @@ void ui_osd_opened();
 // key is a new Esc press (no repeat, not the one that opened the OSD) on the root of a core's
 // OSD (not the BOOT core): the screen closes the OSD with it
 bool ui_root_esc(uint8_t key);
-void print_time();
-// a button of the OSD apps: width chars, the label centered; yellow when focused, else grey
-void ui_button(uint8_t x, uint8_t y, uint8_t width, const char *label, bool focused);
 void on_time();
 // the keys pressed since prev (up to 6, in order), or the repeated key when the report did not
 // change; prev becomes the current report. For screens that read every key (text fields).

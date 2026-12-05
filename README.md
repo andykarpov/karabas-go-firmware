@@ -23,8 +23,9 @@ Map USB gamepad in the OSD of a core, Setup > Gamepad in the boot menu), see
 | Karabas Mini (rev.C .. F3) | `firmware/karabas_mini.uf2` | `karabas-mini-firmware.uf2` |
 | Karabas Mini G (rev.G / G2) | `firmware/karabas_minig.uf2` | `karabas-minig-firmware.uf2` |
 
-The cores are `.kg` files, one per core for all the boards (`cores/` of karabas-go); the
-firmware also reads the older per-board files `.kg1` / `.kg2` / `.kg3`.
+The cores are `.kg` files, one per core for all the boards (`cores/` of karabas-go), on MCU link
+v2. The older per-board files `.kg1` / `.kg2` / `.kg3` and the cores of link v1 are no longer
+loaded (since 2026-12).
 
 ## Features
 
@@ -42,16 +43,15 @@ firmware also reads the older per-board files `.kg1` / `.kg2` / `.kg3`.
   [make_core](https://github.com/andykarpov/karabas-go-tools/blob/master/make_core/README.md#sub-menus-pages-and-conditional-items)).
   Disk images are mounted from the SD card and stay open while the core runs, with reads and
   writes. File loaders are supported too: their file list starts in the dir of the core and goes
-  into the subdirs and anywhere on the card, it opens in the dir of the last file loaded (kept in
-  `karabas.ini`); a file loader core with menu items opens them from its
+  into the subdirs and anywhere on the card, it opens on the last file loaded (kept in
+  `/config/<core id>.ini`); a file loader core with menu items opens them from its
   file list by Tab or O (Options), Esc goes back to the files. The file lists hide hidden and
   system entries and the names starting with `.`, and show the dirs first. On Karabas Go, physical floppy drives can be selected
   instead of an image.
-- **Bitmap OSD.** Cores on link v2 ([docs/link_v2.md](docs/link_v2.md), all current cores) get a
+- **Bitmap OSD.** The cores ([docs/link_v2.md](docs/link_v2.md)) get a
   256x128 monochrome OSD drawn by the MCU (u8g2) with UTF-8 (Cyrillic) names: Off / On switches are
   check boxes (Space or Enter toggles them), Enter on a switch with more options opens the list of
   them, and Setup (clock, USB gamepad mapper) and About are the last entries of the main menu.
-  Older cores keep the text OSD of link v1.
 - **Input.**
   - USB keyboards (including NKRO) and mice.
   - USB HID gamepads: mapped by default from their HID descriptor, or with a driver ini
@@ -63,8 +63,8 @@ firmware also reads the older per-board files `.kg1` / `.kg2` / `.kg3`.
   - Every joystick reaches the core as a Sega Mega Drive 6-button pad.
 - **USB host.** Runs on the second RP2040 core over PIO-USB, hubs included. A USB printer
   driver (Epson LX-300+II) is in progress.
-- **Real-time clock**, set in Setup RTC of the OSD or on the Clock page of the boot menu (with
-  the time zone and NTP sync), and passed to the core.
+- **Real-time clock**, set in Setup RTC of the OSD (the date and the time) or on the Clock page of
+  the boot menu (also the time zone and NTP sync), and passed to the core.
 - **Wi-Fi** of the ESP8266: the boot core sets it up itself in its Setup (scan, join, Forget,
   Upgrade / Reset module) and syncs the clock over NTP; it takes the uart of the module while its
   Setup runs. The firmware bridges the uart of the module to the USB serial port
@@ -78,10 +78,8 @@ firmware also reads the older per-board files `.kg1` / `.kg2` / `.kg3`.
 - **Optional peripherals**, detected at boot: OLED display, LED matrix, I2C extender (Go),
   ESP8266, MIDI (Mini G). The FT812 is reset before every core but the boot core; the cores that
   use it drive it themselves.
-- **Fast transfers.** Link v2 cores take every message as one packet (a sector, a ROM block of up
-  to 512 bytes) and raise an interrupt line when they have something for the MCU; older link v1
-  cores that support it receive ROMs and files in bursts of up to 512 bytes over a second chip
-  select.
+- **Fast transfers.** The cores take every message as one packet (a sector, a ROM block of up
+  to 512 bytes) and raise an interrupt line when they have something for the MCU.
 
 ## Getting the firmware
 
@@ -121,7 +119,6 @@ artifacts for 90 days.
 | --- | --- |
 | `/boot.kg` | the boot menu core ([karabas-go-core-menu](https://github.com/andykarpov/karabas-go-core-menu)), loaded at power on: the menu of the cores and its Setup |
 | `/*.kg` | the cores: one file for all the boards (format kgo2, [docs/kgo2.md](https://github.com/andykarpov/karabas-go-tools/blob/master/docs/kgo2.md)), listed if the file has the board. The core file is only read: what you change in its menu is kept in `/config` |
-| `/*.kg1` (`.kg2`, `.kg3`), `/boot.kg1` (...) | cores in the older per-board format kgo1, still read (`boot.kg` wins when both are there); their menu settings are written into the core file |
 | `/config/<core id>.ini`, `.eep` | the settings of a `.kg` core: the options that differ from the core's defaults, the images, the last file of a file loader; its EEPROM. Made by the firmware; About (`A` in the core menu) > `R` deletes them |
 | `/karabas.ini` | settings, optional, see below |
 | `/drivers/*.ini` | USB gamepad drivers, optional ([format](docs/usb_gamepads.md#driver-ini)) |
@@ -133,7 +130,7 @@ The card can be FAT16, FAT32 or exFAT. The cores are built with
 
 ### karabas.ini
 
-The file is optional: without it the firmware uses the defaults below. Every key but `[fileloader]` and `[setup] watchdog`
+The file is optional: without it the firmware uses the defaults below. Every key but `[setup] watchdog`
 can be changed in the Setup of the boot menu (sections System, Autoload, Display, Sound, Theme,
 Clock), which reads and writes the file through the firmware. A save creates the file, or writes
 only the changed keys and keeps the rest of it. Lines must be at most 78 characters long
@@ -155,7 +152,6 @@ only the changed keys and keeps the rest of it. Lines must be at most 78 charact
 | | `video_mode` | `0` | the video mode of the menu: `0` 640x480, `1` 800x600 (60 Hz VESA; another number is 640x480); Setup > Display > Video mode tries a mode and goes back after 15 s unless kept |
 | `[matrix]` | `enabled`, `brightness`, `clock_*`, `meter_*` | `1`, `0`, ... | the LED matrix, see [docs/matrix.md](docs/matrix.md) |
 | `[autoload]` | `enabled`, `timeout`, `core` | `0`, `15`, none | start the core with this id (`core.json` `id`, e.g. `tsconf`) after `timeout` seconds; once after power on, not after a return to the menu |
-| `[fileloader]` | `<core id>` | none | the dir of the last file loaded by a file loader core in the older `.kgN` format (written by the firmware; empty or none: the dir of the core); a `.kg` core keeps it in `/config/<core id>.ini` |
 
 Example:
 
@@ -309,12 +305,12 @@ and the conventions of the code.
   integration pending).
 - [MCU ↔ FPGA link v2](docs/link_v2.md) ([по-русски](docs/link_v2.ru.md)): packets, targets,
   the INT line, the bitmap OSD; the link of all current cores.
-- [MCU ↔ FPGA protocol, link v1](docs/protocol.md) ([по-русски](docs/protocol.ru.md)): SPI frames,
-  all commands, load sequences; the link of older cores.
-- [Burst transfers](docs/burst_protocol.md): the fast ROM / file transfer mode of link v1.
+- [MCU ↔ FPGA protocol, link v1](docs/protocol.md) ([по-русски](docs/protocol.ru.md)), history: the
+  frames of the older cores, no longer spoken by the firmware; the sequences of the file mounter.
+- [Burst transfers](docs/burst_protocol.md), history: the fast transfers of link v1.
 - [LED matrix add-on](docs/matrix.md).
 - [Hardware checklist](docs/hw_checklist.md): what to check on a board before a risky change, with the baseline measurements.
-- Core files (`.kg`, kgo2: [docs/kgo2.md](https://github.com/andykarpov/karabas-go-tools/blob/master/docs/kgo2.md); the older `.kg1` / `.kg2` / `.kg3`) and `core.json`:
+- Core files (`.kg`, kgo2: [docs/kgo2.md](https://github.com/andykarpov/karabas-go-tools/blob/master/docs/kgo2.md)) and `core.json`:
   [karabas-go-tools/make_core](https://github.com/andykarpov/karabas-go-tools/tree/master/make_core).
 
 ## License

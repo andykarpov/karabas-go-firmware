@@ -131,7 +131,6 @@ static void karabas_setup()
 
   rtc_begin(link_rtc_set, on_time);
   rtc_set_flush(link_rtc_flush);
-  osd_begin(link_osd_reg);
   ft_begin(link_sys_spi_control, PIN_MCU_FT_CS, board_ft_reset_pin());
 
   storage_begin();
@@ -145,8 +144,7 @@ static void karabas_setup()
   // also in MSC mode, and before it: then the host reads the card from the USBD task.
   // debug=0 (the default): the boot log so far is dropped, or the main loop would send it as
   // soon as a terminal opens the port
-  load_setup();
-  if (!hw_setup.debug_enabled) debug_discard();
+  load_setup(); // debug=0: the buffer of the boot log goes (debug_out_enable())
 
   // msc mode asked by the reboot before (AT+KARABAS=msc, the msc button action)
   msc_check_boot();
@@ -157,7 +155,7 @@ static void karabas_setup()
     // the msc screen over the menu of a boot core with RPC (it gets no card meanwhile); set before
     // do_configure(), which shows the OSD only when is_osd is on (after it nothing showed it again)
     is_osd = true;
-    if (has_sd && sd_exists(core_file_boot())) do_configure(core_file_boot());
+    if (has_sd && sd_exists(FILENAME_BOOT)) do_configure(FILENAME_BOOT);
     settings_msc_keep_ini(); // the colours of the msc screen of the boot menu (CFG GET)
     msc_start();
   } else {
@@ -165,8 +163,8 @@ static void karabas_setup()
     if (hw_setup.debug_enabled && hw_setup.watchdog_enabled) hang_diag_start();
 
     // load boot from SD or flashfs
-    if (has_sd && sd_exists(core_file_boot())) {
-      do_configure(core_file_boot());
+    if (has_sd && sd_exists(FILENAME_BOOT)) {
+      do_configure(FILENAME_BOOT);
     } else {
       halt("Boot file not found. System stopped");
     }
@@ -250,7 +248,6 @@ static void karabas_loop()
 
   hang_mark(0x0a00);
   link_report_drops();
-  link_dispatch_pending();
   if (flashboot_pending) {
     flashboot_pending = false;
     flashboot(flashboot_data);
@@ -311,9 +308,7 @@ static void __not_in_flash_func(usb_host_loop)()
 #define USB_TASK_PRIORITY (configMAX_PRIORITIES - 2) // above everything but the timer task
 
 static void app_task(void *param) {
-  // incoming fpga commands are handled here, also when another task received them
-  link_set_dispatch_task(xTaskGetCurrentTaskHandle());
-  // and only this task writes to the usb serial port
+  // only this task writes to the usb serial port
   debug_set_owner_task(xTaskGetCurrentTaskHandle());
   // let PIO-USB claim its PIO memory, state machines and DMA channel first:
   // the SD card driver (lib/sd sd_pio) would otherwise take PIO memory that the usb programs need (all of pio1)
@@ -359,6 +354,7 @@ void vApplicationMallocFailedHook(void) {
 }
 
 int main() {
+  debug_out_enable(true); // the boot log, until karabas.ini says whether debug is on
   // PIO-USB needs a multiple of 12 MHz; clk_peri (SPI, I2C) stays at 48 MHz from the USB PLL
   set_sys_clock_khz(120000, true);
   // the flash size (the slots of the firmware update), before the other core runs

@@ -6,7 +6,6 @@
 #include "main.h"
 #include "fpga/core_list.h"
 #include "ui/sorts.h"
-#include "osd.h"
 #include "apps/app_core.h"
 
 core_list_item_t *cores = NULL; // on the heap, cores_len items
@@ -16,7 +15,7 @@ static uint8_t cores_cap = 0;
 
 bool core_list_get_item(const char *filename, core_list_item_t *core) {
   core_file_t cf;
-  if (!core_file_open(&file1, filename, &cf)) return false;
+  if (!core_file_open(&file1, &cf)) return false;
   snprintf(core->filename, sizeof(core->filename), "%s", filename);
   core_file_info(&file1, &cf, core);
   return true;
@@ -96,13 +95,13 @@ void core_list_start_file(const char *filename) {
 // USB host and its devices stay as they are. The boot core clears the SRAM itself when it starts.
 // Also from the boot core itself (AT+KARABAS=reset, load:boot).
 void core_list_return(void) {
-  if (!has_sd || !sd_exists(core_file_boot())) {
+  if (!has_sd || !sd_exists(FILENAME_BOOT)) {
     flush_and_reboot(); // no boot core to load: the reboot says so
     return;
   }
   d_println("Back to the boot core");
   app_core_leave_browser();
-  do_configure(core_file_boot());
+  do_configure(FILENAME_BOOT);
   ui_osd_reset_timers();
   osd_state = state_core_browser;
   core_list_read();

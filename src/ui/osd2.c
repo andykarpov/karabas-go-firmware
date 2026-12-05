@@ -4,7 +4,10 @@
 u8g2_t osd2;
 
 static uint8_t buf[OSD2_W * OSD2_H / 8];   // the frame buffer of u8g2 (page layout)
-static uint8_t sent[OSD2_W * OSD2_H / 8];  // what the core has
+#define OSD2_TILES (OSD2_W * OSD2_H / 64)
+// what the core has: a 32-bit hash per tile of 8 bytes (2 KB instead of a copy of 4 KB; a tile
+// whose new bytes hash as the old ones, 1 in 4e9, would stay until it changes again)
+static uint32_t sent[OSD2_TILES];
 static bool started = false;
 
 static const u8x8_display_info_t info = {
@@ -32,26 +35,45 @@ void osd2_begin(void) {
   started = true;
 }
 
+// murmur3 fmix32: a bijection that spreads every input bit
+static uint32_t mix(uint32_t h) {
+  h ^= h >> 16; h *= 0x85ebca6bu;
+  h ^= h >> 13; h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+
+static uint32_t tile_hash(const uint8_t *t) {
+  uint32_t w0, w1;
+  memcpy(&w0, t, 4);
+  memcpy(&w1, t + 4, 4);
+  return mix(mix(w0 + 0x9e3779b9u) ^ w1);
+}
+
 bool osd2_active(void) {
   return started && link_osd2();
 }
 
 void osd2_core_loaded(void) {
   osd2_begin();
-  memset(sent, 0, sizeof(sent)); // the bitmap of a core starts at 0
+  static const uint8_t zero[8];
+  uint32_t h = tile_hash(zero); // the bitmap of a core starts at 0
+  for (uint16_t t = 0; t < OSD2_TILES; t++) sent[t] = h;
 }
 
 void osd2_flush(void) {
   if (!osd2_active()) return;
   // runs of changed tiles (8 bytes each), one write per run
-  const uint16_t tiles = sizeof(buf) / 8;
   uint16_t t = 0;
-  while (t < tiles) {
-    if (memcmp(buf + t * 8, sent + t * 8, 8) == 0) { t++; continue; }
+  while (t < OSD2_TILES) {
+    uint32_t h = tile_hash(buf + t * 8);
+    if (h == sent[t]) { t++; continue; }
     uint16_t start = t;
-    while (t < tiles && memcmp(buf + t * 8, sent + t * 8, 8) != 0) t++;
+    do {
+      sent[t++] = h;
+      if (t < OSD2_TILES) h = tile_hash(buf + t * 8);
+    } while (t < OSD2_TILES && h != sent[t]);
     link_osd2_write(start, buf + start * 8, (t - start) * 8);
-    memcpy(sent + start * 8, buf + start * 8, (t - start) * 8);
   }
 }
 

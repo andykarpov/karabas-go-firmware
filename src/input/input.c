@@ -1,5 +1,6 @@
 #include "usb_joy.h"
 #include "main.h"
+#include "ui/osd2.h"
 #include "ui/dialog.h"
 #include "input/ps2kbd.h"
 #include "input/usb_hid_keys.h"
@@ -97,7 +98,7 @@ static void osd_toggle() {
     if (core.type == CORE_TYPE_FILELOADER && osd_state == state_main) osd_state = state_file_loader;
     is_osd = true;
     ui_osd_opened();
-    osd_show_menu();
+    osd2_show(true);
   } else {
     ui_osd_hide();
   }
@@ -367,7 +368,7 @@ void input_tick_ui() {
 
 // the popup of a switch changed by a hotkey
 static void hotkey_popup(uint8_t i) {
-  dialog_toast(core.osd[i].name, core.osd[i].options[core.osd[i].val].name, i);
+  dialog_toast(core.osd[i].name, core_osd_option(&core.osd[i], core.osd[i].val));
 }
 
 // the event was the menu hotkey: the screen it opened does not get its keys
@@ -411,10 +412,10 @@ bool on_global_hotkeys() {
       }
       is_osd = true;
       curr_osd_item = i;
-      osd_show_menu();
+      osd2_show(true);
     }
-    // kgo2: only marks the settings as changed, so a hotkey is saved without waiting for the next key
-    if (core.osd_need_save && core.format != CORE_FORMAT_KGO1) app_core_save(curr_osd_item);
+    // only marks the settings as changed, so a hotkey is saved without waiting for the next key
+    if (core.osd_need_save) app_core_save(curr_osd_item);
     return true;
   }
 

@@ -132,33 +132,37 @@ static uint8_t u_write(const uint8_t *d, uint16_t len, uint8_t *out, uint16_t *n
   return ST_OK;
 }
 
-// backup.json of the folder: the .kg in it
+// backup.json of the folder: the .kg in it (its 7 KB only while it is written)
 static void write_manifest(const char *folder) {
-  static char json[4096];
-  static char names[MAX_BACKUP_CORES][33];
-  const char *list[MAX_BACKUP_CORES];
+  struct {
+    char json[4096];
+    char names[MAX_BACKUP_CORES][33];
+    const char *list[MAX_BACKUP_CORES];
+    FIL f;
+  } *m = malloc(sizeof(*m));
+  if (!m) return;
   int count = 0;
   char path[64];
   snprintf(path, sizeof(path), "/%s", folder);
   DIR dir;
   FILINFO fi;
-  if (f_opendir(&dir, path) != FR_OK) return;
+  if (f_opendir(&dir, path) != FR_OK) { free(m); return; }
   while (count < MAX_BACKUP_CORES && f_readdir(&dir, &fi) == FR_OK && fi.fname[0]) {
     if (!(fi.fattrib & AM_DIR) && kg_update_core_name_ok(fi.fname)) {
-      snprintf(names[count], sizeof(names[count]), "%s", fi.fname);
-      list[count] = names[count];
+      snprintf(m->names[count], sizeof(m->names[count]), "%s", fi.fname);
+      m->list[count] = m->names[count];
       count++;
     }
   }
   f_closedir(&dir);
-  int len = kg_update_backup_json(json, sizeof(json), folder, STRINGIZE_VALUE_OF(BUILD_VER), HW_ID, list, count);
-  if (len < 0) return;
+  int len = kg_update_backup_json(m->json, sizeof(m->json), folder, STRINGIZE_VALUE_OF(BUILD_VER), HW_ID, m->list, count);
   snprintf(path, sizeof(path), "/%s/backup.json", folder);
-  FIL f;
   UINT put;
-  if (f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
-  f_write(&f, json, (UINT) len, &put);
-  f_close(&f);
+  if (len >= 0 && f_open(&m->f, path, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+    f_write(&m->f, m->json, (UINT) len, &put);
+    f_close(&m->f);
+  }
+  free(m);
 }
 
 // COMMIT backup folder: the old /<file> out of the way, the .tmp as /<file>, then backup.json. The

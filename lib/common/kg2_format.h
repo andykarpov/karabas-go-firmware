@@ -123,9 +123,9 @@ typedef struct {
 bool kg2_osd_head_parse(const uint8_t *head, size_t sec_len, kg2_osd_head_t *out);
 
 typedef struct {
-  uint8_t type;        // as kgo1: 0 S, 1 N, 2 T, 3 H, 4 P, 5 F, 6 FL, 7 M, 8 separator
+  uint8_t type;        // 0 S, 1 N, 2 T, 3 H, 4 P, 5 F, 6 FL, 7 M, 8 separator
   uint8_t flags;       // KG2_ITEM_*
-  uint8_t index;       // CMD_SWITCHES number, 255 none
+  uint8_t index;       // the switch number (SYS SETVAL), 255 none
   uint8_t page;
   uint8_t open_page;   // M
   uint8_t cond_item;   // the item number + 1, 0 none
@@ -164,7 +164,7 @@ typedef struct {
 // the hotkey of an option of a radio item (KG2_OPTION_HOTKEY_SIZE bytes)
 bool kg2_option_hotkey_parse(const uint8_t *rec, size_t len, kg2_option_hotkey_t *out);
 
-// a ROM block header (as kgo1, little-endian); remaining = bytes left in the ROMS section
+// a ROM block header (little-endian); remaining = bytes left in the ROMS section
 typedef struct {
   uint32_t len;
   uint32_t addr;

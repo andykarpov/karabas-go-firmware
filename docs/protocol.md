@@ -7,7 +7,7 @@ The RP2040 (MCU) and the FPGA core talk over one SPI link. Over it the MCU:
 - sends input events, OSD drawing, ROMs and files, RTC registers and settings;
 - receives what the core wants from it: RTC writes, UART bytes, LED matrix drawing, debug values.
 
-This document describes link v1: the 3-byte frames of `src/fpga/link.c` / `link_api.c`, the `CMD_*` codes in `src/config.h`. The firmware speaks v1 to every core whose core file does not declare `"link": 2` (kgo1 files and kgo2 sections without it). The released cores use link v2 ([link_v2.md](link_v2.md)); a v2 core never gets v1 frames. On the FPGA side every core has its own copy of `mcu.vhd`. TS-Conf (`karabas-go-core-tsconf/src/rtl/mcu/mcu.vhd`) is the reference implementation.
+**History.** This document describes link v1: 3-byte frames and the `CMD_*` codes. The firmware no longer speaks it (removed 2026-12 with the text OSD and the kgo1 core files): every core uses link v2 ([link_v2.md](link_v2.md)), whose targets map onto these commands (link_v2.md section 11). The meaning of the sequences (the file mounter, two disks in one slot, backup RAM, the floppy drives) is still the one of v2; the frames and the `CMD_*` names are kept here for the cores of v1 and for that mapping. On the FPGA side every core has its own copy of `mcu.vhd`. TS-Conf (`karabas-go-core-tsconf/src/rtl/mcu/mcu.vhd`) is the reference implementation.
 
 ## 1. Physical layer
 

@@ -3,21 +3,20 @@
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 #include "ui/sorts.h"
-#include "ui/ui_draw.h"
 #include "kg_list.h"
 #include "file_name.h"
 
 // The sorted index grows in chunks up to SORT_FILES_MAX entries, instead of a static 48 KB array
 // that was allocated even when no browser was ever opened.
 #define FILES_CHUNK 256 // entries (1.5 KB)
-#define PAGE MAX_CORES_PER_PAGE
+#define PAGE UI2_ROWS
 
 static file_list_sort_item_t *files = NULL;
 static uint16_t len = 0, cap = 0;
 static uint16_t sel = 0;
 
 // the names of the page on the screen, read once per page
-static file_list_item_t names[PAGE];
+static file_list_item_t names[UI2_ROWS_MAX];
 static uint16_t names_from = 0;
 static bool names_valid = false;
 
@@ -108,11 +107,8 @@ bool fb_is_root(uint16_t i) { return entry_is(i, '.', 0); }
 bool fb_is_parent(uint16_t i) { return entry_is(i, '.', '.'); }
 bool fb_is_dir(uint16_t i) { return i < len && files[i].file_id != 0 && files[i].hash[0] == SORT_DIR_MARK; }
 
-// a page of the screen: the 16 rows of the text OSD, the 8 of the bitmap OSD (link v2)
-static uint16_t page_rows(void) { return osd2_active() ? UI2_ROWS : PAGE; }
-
 bool fb_key(uint8_t key) {
-  return ui_list_key(&sel, len, page_rows(), key);
+  return ui_list_key(&sel, len, PAGE, key);
 }
 
 // the name of entry i as the browser shows it; root1 is the dir of the list
@@ -141,9 +137,9 @@ static void entry_name(uint16_t i, char *name, size_t size, size_t width) {
   }
 }
 
-// the browser on the bitmap OSD: the rows of the page, the dir and the page in the hints
-static void fb_draw2(const char *dir, const char *exts_hint) {
-  uint16_t rows = UI2_ROWS;
+void fb_draw(const char *dir, const char *exts_hint) {
+  if (!osd2_active()) return;
+  uint16_t rows = PAGE <= UI2_ROWS_MAX ? PAGE : UI2_ROWS_MAX;
   uint16_t page = kg_list_page(sel, rows);
   uint16_t from = (page - 1) * rows;
   bool cached = names_valid && names_from == from;
@@ -166,52 +162,4 @@ static void fb_draw2(const char *dir, const char *exts_hint) {
   snprintf(l2 + k, sizeof(l2) - k, n <= 38 ? "%s" : "...%s", n <= 38 ? dir : dir + n - 35);
   ui2_hint(exts_hint, l2);
   ui2_done();
-}
-
-void fb_draw_v2(const char *dir, const char *exts_hint) {
-  fb_draw2(dir, exts_hint);
-}
-
-uint8_t fb_draw(uint8_t top, const char *dir, bool show_dir) {
-  if (osd2_active()) { fb_draw2(dir, NULL); return 0; }
-  uint16_t page = kg_list_page(sel, PAGE);
-  uint16_t from = (page - 1) * PAGE;
-  bool cached = names_valid && names_from == from;
-  if (!cached) sd_opendir(&root1, dir);
-
-  // the last column is the scrollbar's when the list has more than a page
-  uint8_t x_end = ui_list_col_end(PAGE, len);
-  for (uint16_t row = 0; row < PAGE; row++) {
-    uint16_t i = from + row;
-    if (!cached) {
-      names[row].name[0] = '\0';
-      if (i < len) entry_name(i, names[row].name, sizeof(names[row].name), x_end + 1);
-    }
-    // the dirs (and the root, the parent) end with '/' and are cyan
-    size_t n = strlen(names[row].name);
-    bool is_dir = n > 0 && names[row].name[n - 1] == '/';
-    ui_row_to(0, x_end, top + row, names[row].name, i == sel && i < len, is_dir ? OSD_COLOR_CYAN_I : OSD_COLOR_WHITE);
-  }
-  ui_scrollbar_pages(top, PAGE, page, kg_list_pages(len, PAGE));
-  names_from = from;
-  names_valid = true;
-
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_line(top + PAGE);
-  uint8_t y = top + PAGE + 1;
-  char b[OSD_SIZE_X + 1];
-  if (show_dir) {
-    // the whole row; a long path keeps its end, the dir the list is in
-    const size_t w = OSD_SIZE_X - 4;
-    size_t n = strlen(dir);
-    if (n <= w) snprintf(b, sizeof(b), "Dir %s", dir);
-    else snprintf(b, sizeof(b), "Dir ...%s", dir + n - (w - 3));
-    ui_row(0, y, b, false);
-    y++;
-  }
-  snprintf(b, sizeof(b), "Page %03u of %03u", page, kg_list_pages(len, PAGE));
-  ui_row(0, y, "", false);
-  osd_set_pos(8, y); osd_print(b);
-  osd_update();
-  return y;
 }

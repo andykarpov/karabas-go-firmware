@@ -2,12 +2,10 @@
 #include "types.h"
 #include "main.h"
 #include "ui/dialog.h"
-#include "osd.h"
 #include "input/usb_hid_keys.h"
 #include "input/sega.h"
 #include "apps/app_about.h"
 #include "apps/app_core.h"
-#include "ui/ui_draw.h"
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 
@@ -15,19 +13,13 @@ static const char *const thanks[] = {
   "solegstar", "nihirash", "dr_max", "tslabs", "tank-uk", "kalantaj", "caasper911", "xdemox", "dumpkin",
 };
 
-static void heading(uint8_t y, const char *text) {
-  osd_set_color(OSD_COLOR_CYAN_I, OSD_COLOR_BLACK);
-  osd_set_pos(0, y); osd_print(text);
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-}
-
-// R on the About page of a kgo2 core: reset its settings, after a yes
+// R on the About page of a core: reset its settings, after a yes
 static bool can_reset(void) {
-  return osd_return_state == state_main && core.format == CORE_FORMAT_KGO2;
+  return osd_return_state == state_main;
 }
 static bool confirm = false;
 
-// the bitmap OSD (link v2): the logo, the author, the thanks and the links in the small font, the
+// the logo, the author, the thanks and the links in the small font, the
 // builds; the author line with 9 empty pixel rows above and below it (agreed with the user)
 static void about2(void) {
   ui2_screen("About");
@@ -64,16 +56,7 @@ static void about2(void) {
 
 void app_about_overlay() {
   confirm = false;
-  if (osd2_active()) { about2(); return; }
-  ui_screen("About");
-  heading(8, "Karabas Go HW was designed by:");
-  osd_set_pos(1, 10); osd_print("- andykarpov");
-  heading(12, "Special thanks to:");
-  for (uint8_t i = 0; i < sizeof(thanks) / sizeof(thanks[0]); i++) {
-    osd_set_pos(1, 14 + i); osd_print("- "); osd_print(thanks[i]);
-  }
-  ui_hint(can_reset() ? "R: reset the core settings" : NULL, "Press Esc to exit");
-  osd_update();
+  if (osd2_active()) about2();
 }
 
 void app_about_on_keyboard() 
@@ -98,5 +81,4 @@ void app_about_on_keyboard()
   if (key == KEY_ESC || (key == KEY_LEFT && !ui_repeat)) {
     osd_state = osd_return_state;
   }
-  osd_update();
 }

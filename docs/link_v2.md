@@ -1,12 +1,13 @@
 # MCU ↔ FPGA link v2
 
-[Русская версия](link_v2.ru.md) · Link v1: [protocol.md](protocol.md), [burst_protocol.md](burst_protocol.md)
+[Русская версия](link_v2.ru.md) · Link v1 (history): [protocol.md](protocol.md), [burst_protocol.md](burst_protocol.md)
 
 Status: **released** (firmware v26111315, 2026-11-13; all cores of the release on it on Go, Mini
 and Mini G since 2026-11-14). The core side is in karabas-go-modules (`kg_mcu2`, `kg_l2_*`, guide
 `docs/link_v2_migration.md`), the core file key `"link": 2` in karabas-go-tools `make_core`. Link v2
-is a second protocol on the same wires. It lives next to v1: the core file says which link a core
-speaks, and the firmware keeps v1 for every core that does not say v2.
+is a second protocol on the same wires as v1. Since 2026-12 the firmware speaks v2 only: link v1, its
+text OSD and the kgo1 core files (`.kg1` / `.kg2` / `.kg3`) were removed, a `.kg` without the v2
+bitstream of the board (section 7) is not a core for it.
 
 ## 1. Why
 
@@ -36,10 +37,10 @@ What it fixes in v1:
 | `MCU_MISO` | FPGA → MCU | Driven by the FPGA only while `MCU_SS` is low |
 | `MCU_SS` | MCU → FPGA | Packet select, active low. The only chip select of the link |
 | `INT` | FPGA → MCU | Interrupt, **active high**, level |
-| IO0 | (MCU → FPGA) | Reserved (the burst chip select of v1). The MCU keeps it an input; cores do not drive it |
+| IO0 | (MCU → FPGA) | Reserved (the burst chip select of v1). The MCU keeps it an input with a pull-up; cores do not drive it |
 
 INT is the line `BURST_READY` of v1, so it already goes from the FPGA to the MCU and the MCU input
-has a pull-down: while the FPGA is configured, and with a v1 core, it reads 0 (no interrupt).
+has a pull-down: while the FPGA is configured it reads 0 (no interrupt).
 
 | Board | INT: RP2040 GPIO (firmware) | FPGA port in the core top | FPGA pin |
 |---|---|---|---|
@@ -170,7 +171,7 @@ Emphasis is drawn (inverse bars, frames, icons, fonts). No colour planes.
 
 #### Popups and dialogs
 
-What v1 does with the OSD and how it maps onto v2:
+What v1 did with the OSD and how it maps onto v2:
 
 | v1 | Where | v2 |
 |---|---|---|
@@ -179,13 +180,13 @@ What v1 does with the OSD and how it maps onto v2:
 | Progress over the open menu | the same functions, drawn into the menu cells | The same dialog drawn over the menu in the MCU frame buffer; no `POPUP` |
 | Popup number for the core's own overlay (`ADDR_POPUP` bits 7..4) | cores with their own popup graphics | Dropped: every popup is drawn by the MCU |
 
-The firmware keeps one frame buffer (`ui/osd2`) and a copy of what the core has; each flush sends
-only the runs of changed 8-byte tiles, so a progress update is a few tiles of the bar (a whole
+The firmware keeps one frame buffer (`ui/osd2`) and a 32-bit hash per tile of what the core has
+(2 KB); each flush sends only the runs of changed 8-byte tiles, so a progress update is a few tiles of the bar (a whole
 8-line page is 256 bytes, about 0.1 ms at 24 MHz) and a bar can move at every 512-byte sector
 without slowing the transfer. Dialogs draw into the same buffer; the screen under them is redrawn
 afterwards.
 
-Dialog kinds of the UI layer (`ui/dialog`, section 8), the same for v1 (text cells) and v2 (bitmap):
+Dialog kinds of the UI layer (`ui/dialog`, section 8), drawn into the bitmap:
 
 - **toast** (`dialog_toast()`): two lines, 500 ms, takes no keys (hotkey switch values);
 - **progress** (`dialog_progress()`, `dialog_loading()`): a title and a bar; takes no keys;
@@ -386,16 +387,18 @@ There is no font download (the font is in the MCU) and no caps query apart from 
   An older firmware then finds no bitstream for its board and treats the file as no core for this
   board, instead of loading it and talking v1 to it. make_core writes type 10 for a board with
   link 2 and refuses `link` 2 for a `.kg1/.kg2/.kg3` output.
-- Strings of the menu are UTF-8 (Cyrillic names); a v1 core keeps ASCII / CP866 as now.
+- Strings of the menu are UTF-8 (Cyrillic names).
+- The firmware loads only `.kg` files with section 10 for its board (`core_file_open()`): a kgo1
+  file or a board of a `.kg` with only section 9 (v1) is left out of the core list.
 
 ## 8. OSD drawing in the firmware
 
 - u8g2 (BSD 2-clause) in `third_party/u8g2`, a full-buffer display of 256 × 128 in MCU RAM (4 KB).
   The firmware sends only the runs of tiles that changed.
-- A display layer under the menu code: the text grid backend of v1 (`lib/osd`, `osd_ui`) and the
-  u8g2 backend of v2 share the menu, the file browser and the dialogs (toast, progress, busy,
-  message / confirm, section 5.3): the callers (`hotkey_popup()`, the loaders, `bk_save`,
-  `uknc_sav`) ask for a dialog, not for cells. The OLED (backlog) can reuse the u8g2 backend.
+- The menu, the file browser and the dialogs (toast, progress, busy, message / confirm, section
+  5.3) draw through `ui/ui2` on u8g2: the callers (`hotkey_popup()`, the loaders, `bk_save`,
+  `uknc_sav`) ask for a dialog, not for pixels. (The text grid backend of v1, `lib/osd`, was
+  removed with v1.) The OLED (backlog) can reuse the u8g2 backend.
 - The screens (`ui/ui2`, `ui/osd2`; agreed on the board 2026-11-12):
   - Font `u8g2_font_6x12_t_cyrillic` only (bold fonts were tried and dropped: letters merge),
     `u8g2_font_5x8_t_cyrillic` for hotkeys, notes, the clock, disabled rows.
@@ -448,7 +451,7 @@ into master by #145, released 26111315).
 | Ф5 | PORT, RTC, AUX, `SPI_CONTROL` / FT812 |
 | Ф6 | The other cores one by one (each its own PR), the ports of MiSTle cores first (atarist, macplus, atari2600) |
 
-The firmware keeps link v1 for every core that is not moved.
+Since 2026-12 the firmware has no link v1 (nor its text OSD, the bursts and the kgo1 files).
 
 ## 11. The schemes of v1 in v2
 

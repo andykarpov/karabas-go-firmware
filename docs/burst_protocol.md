@@ -2,7 +2,7 @@
 
 [Русская версия](burst_protocol.ru.md)
 
-Status: in use with link v1 cores (burst write; burst read is planned). Cores that do not implement it keep working unchanged. Link v2 cores take no bursts: every v2 packet is one, IO1 is their INT line and IO0 is unused ([link_v2.md](link_v2.md) section 2).
+Status: **history**. Bursts were a part of link v1, which the firmware no longer speaks (removed 2026-12). Link v2 cores take no bursts: every v2 packet is one, IO1 is their INT line and IO0 is unused ([link_v2.md](link_v2.md) section 2).
 
 ## Why
 

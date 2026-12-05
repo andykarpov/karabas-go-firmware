@@ -40,7 +40,7 @@ The look of the clock effect and of the audio meters of the cores is set in `[ma
 | `meter_decay` | `slow`, `normal`, `fast` | `normal` |
 | `meter_peak` | `1`: a dot holds the peak for a second, then falls | `0` |
 
-The core can draw on the matrix (the registers below, `CMD_MATRIX_*`) only in the `core` mode; otherwise its writes are ignored.
+The core can draw on the matrix (the registers below, AUX matrix on link v2) only in the `core` mode; otherwise its writes are ignored.
 
 ## ZX Spectrum Support
 

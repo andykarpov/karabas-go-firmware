@@ -29,7 +29,7 @@ bool board_esp32_uart(uint8_t *tx_pin, uint8_t *rx_pin) {
 void board_init_pins() {
   // unused MCU-FPGA pins (yet)
   pin_input(PIN_MCU_SPI_IO0);
-  pin_input_pulldown(PIN_MCU_SPI_IO1); // v1 burst READY / v2 INT from the fpga (undriven reads as not ready / no interrupt)
+  pin_input_pulldown(PIN_MCU_SPI_IO1); // INT of the link from the fpga (undriven reads as no interrupt)
   pin_input(PIN_MCU_SPI_IO4);
 #if HW_ID == HW_ID_MINIG
   pin_input(PIN_MCU_SPI_IO5);

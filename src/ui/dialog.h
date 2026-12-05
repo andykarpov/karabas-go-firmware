@@ -1,8 +1,7 @@
 #pragma once
 
 // The popups and message boxes of the firmware, by kind (docs/link_v2.md 5.3): the callers ask for
-// a dialog, the OSD backend draws it: the text OSD of link v1 (lib/osd cells, its popup mode) or
-// the bitmap OSD of link v2 (ui2).
+// a dialog, the bitmap OSD (ui2) draws it.
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -12,8 +11,8 @@ extern "C" {
 #endif
 
 // toast: the value of a switch changed by a hotkey, over the running core, hidden after 500 ms;
-// takes no keys. item: the OSD item (v1 sends it as the popup number, cores may show their own)
-void dialog_toast(const char *title, const char *text, uint8_t item);
+// takes no keys
+void dialog_toast(const char *title, const char *text);
 
 // progress: title, "Please wait." and a bar val / max; drawn over the menu (the caller opens it)
 // or into the popup; takes no keys
@@ -39,7 +38,6 @@ void dialog_box(dialog_kind_t kind, const char *title, const char *text);
 // a box over the running core with no menu open, left on the screen: the chip goes into BOOTSEL
 // next (the core keeps it until a new firmware loads one)
 void dialog_notice(const char *title, const char *text);
-void dialog_box_clear(void);
 
 #ifdef __cplusplus
 }

@@ -229,7 +229,7 @@ void ui2_scrollbar(uint16_t top, uint16_t total) {
   u8g2_SetDrawColor(&osd2, 1);
   if (total <= rows) return;
   for (int y = y0; y < y0 + h; y += 2) u8g2_DrawPixel(&osd2, X_SCROLL + 1, y); // the track, dotted
-  // the thumb as the text OSD has it (kg_list_thumb, tested): a paged list (the file browser)
+  // the thumb of kg_list_thumb (tested): a paged list (the file browser)
   // gives top past total - rows on its last page, which put the thumb under the track
   uint16_t pos, len;
   if (!kg_list_thumb((uint16_t) h, top, rows, total, &pos, &len)) return;

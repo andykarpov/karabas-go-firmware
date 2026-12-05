@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 // A USB-UART adapter on the USB host (CDC ACM, FTDI, CP210x, CH34x: TinyUSB cdc_host). While
-// one is plugged, the serial bridge sends the core UART (CMD_UART) to it instead of the CDC
+// one is plugged, the serial bridge sends the core UART (PORT 0) to it instead of the CDC
 // port of the board, which keeps the log and AT+KARABAS. Only the first adapter is used.
 // 8N1, the speed of the core (115200 by default).
 

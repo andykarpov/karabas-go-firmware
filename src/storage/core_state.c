@@ -24,7 +24,8 @@ static bool dirty = false;
 static uint32_t changed_at = 0;
 static bool failed = false;
 
-static bool is_kgo2(void) { return core.format == CORE_FORMAT_KGO2; }
+// a core is loaded (read_core() set its id)
+static bool core_loaded(void) { return core.id[0] != '\0'; }
 
 // /config/<id><ext>: the id with the chars a file name cannot have as '_'
 static void state_path(char *out, size_t size, const char *ext) {
@@ -116,7 +117,7 @@ static void apply_file(uint8_t i, const char *v) {
 }
 
 void core_state_load(void) {
-  if (!is_kgo2() || !has_sd) return;
+  if (!core_loaded() || !has_sd) return;
   char path[64], tmp[64];
   state_path(path, sizeof(path), ".ini");
   state_path(tmp, sizeof(tmp), ".new");
@@ -173,14 +174,14 @@ void core_state_load(void) {
 }
 
 void core_state_changed(void) {
-  if (!is_kgo2()) return;
+  if (!core_loaded()) return;
   dirty = true;
   failed = false;
   changed_at = ms_now();
 }
 
 void core_state_loader_file(const char *path) {
-  if (!is_kgo2()) return;
+  if (!core_loaded()) return;
   snprintf(loader_path, sizeof(loader_path), "%s", path);
   loader_dirty = true;
   core_state_changed();
@@ -199,7 +200,7 @@ bool core_state_eep_save(const uint8_t *data) {
 }
 
 bool core_state_flush(void) {
-  if (!is_kgo2() || !dirty) return true;
+  if (!core_loaded() || !dirty) return true;
   if (!has_sd || msc_active()) return false;
 
   static kg_ini_item_t items[MAX_OSD_ITEMS + 2];

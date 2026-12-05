@@ -27,6 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
 #include <stdio.h>
+#include <stdlib.h> // karabas: malloc (GetHDFFileType)
 #include <string.h>
 
 // karabas: hdd_port.h (through hdd.h) instead of swab.h, utils.h, errors.h, hardware.h, fat_compat.h,
@@ -45,7 +46,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // karabas: the hard files are here (MiST: in its config), so a unit never points nowhere
 static hardfileTYPE hardfile_cfg[HARDFILES];
 hardfileTYPE  *hardfile[HARDFILES] = { &hardfile_cfg[0], &hardfile_cfg[1], &hardfile_cfg[2], &hardfile_cfg[3] };
-unsigned char sector_buffer[SECTOR_BUFFER_SIZE] __attribute__ ((aligned(4))); // karabas: MiST has it in its fat code
+unsigned char *sector_buffer = NULL; // karabas: MiST has it in its fat code; the port sets it (hdd_port.h)
 
 // hardfile structure
 hdfTYPE hdf[HARDFILES];
@@ -989,7 +990,7 @@ static void PKT_Inquiry(unsigned char *cmd, unsigned char unit, unsigned short b
 {
   hdd_debugf("IDE%d: PKT_Inquiry (bytelimit=%d)", unit, bytelimit);
   unsigned short bufsize = (cmd[3] << 8) | cmd[4];
-  INQUIRYDATA_t *inq = (INQUIRYDATA_t*)&sector_buffer;
+  INQUIRYDATA_t *inq = (INQUIRYDATA_t*)sector_buffer; // karabas: a pointer
 
   memset(sector_buffer, 0, 36);
   inq->DeviceType = 0x05; // MMC3
@@ -1021,7 +1022,7 @@ static void PKT_RequestSense(unsigned char *cmd, unsigned char unit, unsigned sh
 {
   hdd_debugf("IDE%d: PKT_RequestSense (bytelimit=%d)", unit, bytelimit);
   unsigned short bufsize = MIN(cmd[4] ? cmd[4] : 4, 16);
-  SENSEDATA_t *sense = (SENSEDATA_t*)&sector_buffer;
+  SENSEDATA_t *sense = (SENSEDATA_t*)sector_buffer; // karabas: a pointer
 
   memset(sector_buffer, 0, 16);
   sense->ErrorCode = 0x70;
@@ -1838,8 +1839,11 @@ unsigned char OpenHardfile(unsigned char unit, bool amiga)
 // GetHDFFileType()
 unsigned char GetHDFFileType(const char *filename)
 {
-  static FIL rdbfile; // karabas: static (a FIL is not kept on a task stack here)
+  // karabas: on the heap (a FIL is not kept on a task stack here, nor kept for good)
+  FIL *rdbfile_p = malloc(sizeof(FIL));
   unsigned char res = HDF_FILETYPE_NOTFOUND;
+  if (!rdbfile_p || !sector_buffer) { free(rdbfile_p); return res; }
+#define rdbfile (*rdbfile_p)
 
   if (f_open(&rdbfile,filename, FA_READ) == FR_OK) {
     res = HDF_FILETYPE_UNKNOWN;
@@ -1859,6 +1863,8 @@ unsigned char GetHDFFileType(const char *filename)
     }
     f_close(&rdbfile);
   }
+#undef rdbfile
+  free(rdbfile_p); // karabas
   return(res);
 }
 

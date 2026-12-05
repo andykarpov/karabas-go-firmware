@@ -1,13 +1,12 @@
 #include "main.h"
 #include "apps/clock_edit.h"
 #include "input/usb_hid_keys.h"
-#include "time_zone.h"
+#include "time_zone.h" // kg_date_parse, kg_time_parse
 
 #define MESSAGE_MS 5000 // an OK message goes after a while
 
 static kg_field_t fields[2];
 static bool edited[2];
-static int16_t tz;
 static const char *message;
 static uint8_t message_kind = CE_MSG_NONE;
 static uint32_t message_timer = 0;
@@ -22,13 +21,7 @@ void ce_open(void) {
   ce_forget_edits();
   fields[CE_DATE].pos = fields[CE_TIME].pos = 0;
   ce_follow_rtc();
-  tz = hw_setup.tz;
-  ntp_sync_cancel();
   say(NULL, CE_MSG_NONE);
-}
-
-void ce_close(void) {
-  ntp_sync_cancel();
 }
 
 kg_field_t *ce_field(uint8_t f) { return &fields[f]; }
@@ -57,7 +50,7 @@ void ce_forget_edits(void) {
 
 static void edit(uint8_t f) {
   edited[f] = true;
-  if (message_kind != CE_MSG_BUSY) say(NULL, CE_MSG_NONE);
+  say(NULL, CE_MSG_NONE);
 }
 
 bool ce_type(uint8_t f, char digit) {
@@ -70,25 +63,9 @@ void ce_turn(uint8_t f, int d) {
   kg_field_turn(&fields[f], d);
 }
 
-int16_t ce_tz(void) { return tz; }
-void ce_set_tz(int16_t t) { tz = t; }
-void ce_tz_step(int d) { tz = kg_tz_step(tz, d); }
-
-bool ce_save_tz(void) {
-  if (tz == hw_setup.tz) return true;
-  setup_t n = hw_setup;
-  n.tz = tz;
-  if (!save_setup(&n)) {
-    say("Can't save karabas.ini", CE_MSG_ERROR);
-    return false;
-  }
-  return true;
-}
-
 bool ce_set_clock(uint8_t *bad) {
   int day, month, year, hour, minute;
   *bad = CE_NO_FIELD;
-  ntp_sync_cancel();
   if (!kg_date_parse(fields[CE_DATE].text, &day, &month, &year)) {
     *bad = CE_DATE;
     say("Invalid date", CE_MSG_ERROR);
@@ -99,7 +76,6 @@ bool ce_set_clock(uint8_t *bad) {
     say("Invalid time", CE_MSG_ERROR);
     return false;
   }
-  if (!ce_save_tz()) return false;
   rtc_set_day(day);
   rtc_set_month(month);
   rtc_set_year(year - 2000);
@@ -112,24 +88,7 @@ bool ce_set_clock(uint8_t *bad) {
   return true;
 }
 
-void ce_sync(void) {
-  if (!ce_save_tz()) return;
-  ntp_sync_start(tz);
-  say(ntp_sync_message(), CE_MSG_BUSY);
-}
-
 bool ce_tick(void) {
-  if (ntp_sync_state() == NTP_BUSY) {
-    uint8_t r = ntp_sync_poll();
-    if (r == NTP_BUSY) return false;
-    if (r == NTP_OK) {
-      // the RTC as NTP set it
-      ce_forget_edits();
-      ce_follow_rtc();
-    }
-    say(ntp_sync_message(), r == NTP_OK ? CE_MSG_OK : CE_MSG_ERROR);
-    return true;
-  }
   if (message_kind != CE_MSG_OK || ms_since(message_timer) < MESSAGE_MS) return false;
   say(NULL, CE_MSG_NONE);
   return true;
@@ -137,11 +96,11 @@ bool ce_tick(void) {
 
 const char *ce_message(uint8_t *kind) {
   if (kind) *kind = message_kind;
-  return message_kind == CE_MSG_BUSY ? ntp_sync_message() : message; // the progress as it goes
+  return message;
 }
 
 void ce_clear_message(void) {
-  if (message_kind != CE_MSG_BUSY) say(NULL, CE_MSG_NONE);
+  say(NULL, CE_MSG_NONE);
 }
 
 char ce_key_digit(uint8_t key) {

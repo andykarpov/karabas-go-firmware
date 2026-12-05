@@ -32,7 +32,7 @@ static void ini_bool(const char *section, const char *key, bool *val) {
 
 setup_t hw_setup;
 
-void load_setup() {
+static void read_setup(void) {
 
   const size_t bufferLen = INI_LINE_BUF;
   char buffer[bufferLen];
@@ -110,7 +110,7 @@ void load_setup() {
     if (ini_get("ft812", "video_mode", buffer, bufferLen)) {
       hw_setup.ft_video_mode = strtoul(buffer, 0, 10);
       // 0 640x480@60, 1 800x600@60; the other modes of older firmware are gone
-      if (hw_setup.ft_video_mode >= ft_mode_count()) hw_setup.ft_video_mode = 0;
+      if (hw_setup.ft_video_mode > 1) hw_setup.ft_video_mode = 0;
     }
     // a key the file does not have keeps its default (it was 0 here: an ini without the key had
     // no start sound and an autoload timeout of 0)
@@ -174,6 +174,11 @@ void load_setup() {
     ini_text = NULL;
     return;
   }
+}
+
+void load_setup() {
+  read_setup();
+  debug_out_enable(hw_setup.debug_enabled);
 }
 
 typedef struct {
@@ -322,25 +327,10 @@ bool save_setup(const setup_t *s) {
   if (!ini_write(items, count)) return false;
   bool resort = s->core_sort != o->core_sort;
   hw_setup = *s;
+  debug_out_enable(hw_setup.debug_enabled);
   matrix_setup(&hw_setup);
   if (resort) core_list_sort();
   return true;
-}
-
-bool settings_ini_get(const char *section, const char *key, char *buf, size_t size) {
-  if (!has_sd || msc_active()) return false;
-  size_t len;
-  char *text = sd_read_all(INI_FILE, INI_MAX, &len);
-  if (!text) return false;
-  bool ok = kg_ini_valid(text, len, INI_LINE_BUF) && kg_ini_get(text, len, section, key, buf, size);
-  free(text);
-  return ok;
-}
-
-bool settings_ini_set(const char *section, const char *key, const char *value) {
-  if (!kg_ini_line_fits(key, value)) return false;
-  kg_ini_item_t item = { section, key, value, false };
-  return ini_write(&item, 1);
 }
 
 // karabas.ini read before the PC gets the card (msc mode): the boot menu draws its msc screen in the colours of

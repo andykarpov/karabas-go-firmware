@@ -13,7 +13,7 @@
 // lock.
 
 #define MATRIX_MODE_SCROLL 0
-#define MATRIX_MODE_DRAW 1    // the core draws (CMD_MATRIX_PIXEL / BITPLAN)
+#define MATRIX_MODE_DRAW 1    // the core draws (AUX matrix pixel / bitplane)
 #define MATRIX_MODE_AUDIO 2   // the audio meters of the core
 #define MATRIX_MODE_LOADING 3 // core load in progress: the card -> chip picture with its progress bar
 #define MATRIX_MODE_ICON 4    // a static icon (msc, bootsel): nothing is redrawn
@@ -33,7 +33,7 @@ static volatile uint16_t audio_l, audio_r; // peak meters: raised by APP, decaye
 static volatile uint32_t load_val, load_max; // the bar of the core load: set by APP
 static uint32_t load_drawn; // ms of the last picture, with the I2C lock held
 
-// the settings of the core (core.json "matrix", FILE_POS_MATRIX), set by read_core()
+// the settings of the core (core.json "matrix", the MATRIX section), set by read_core()
 static kg_matrix_cfg_t cfg;
 static char cfg_name[32+1], cfg_build[8+1];
 static uint8_t cfg_core_type;

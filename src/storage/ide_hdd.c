@@ -14,7 +14,8 @@
 #define HDD_SYNC_IDLE_MS 500       // the file is synced once the writes stop for this long
 #define HDD_HANG_STEP 0xd0         // hang_step() of a wait
 
-IDXFile sd_image[HARDFILES];       // only HDD_UNIT is opened
+IDXFile *sd_image = NULL;          // only HDD_UNIT is opened; with sector_buffer only while a file is
+                                   // (hdd_mem_get(): 10 KB that no other core needs)
 static bool hdd_readonly = false;  // the item is read-only: the file opens for reading
 static FIL *hdd_dirty = NULL;      // written, not synced yet
 static uint32_t hdd_last_write_ms = 0;
@@ -87,7 +88,9 @@ static void ide_hdd_service(void) {
     // a block of a write nobody waits for (its command ended): take it and end the transfer, or INT
     // would stay up
     d_println("HDD: a data block without a command, dropped");
-    link_hdd_data_read(sector_buffer, 256);
+    uint8_t *b = sector_buffer ? sector_buffer : malloc(512);
+    if (b) link_hdd_data_read(b, 256);
+    if (b != sector_buffer) free(b);
     link_hdd_status_write(IDE_STATUS_END | IDE_STATUS_IRQ | IDE_STATUS_ERR);
   }
 }
@@ -115,11 +118,27 @@ static bool hdd_mounted_before = false;
 static void hdd_close_files(void) {
   hdd_sync();
   for (uint8_t i = 0; i < HARDFILES; i++) {
-    sd_close(&sd_image[i].file); // f_close syncs
+    if (sd_image) sd_close(&sd_image[i].file); // f_close syncs
     hardfile[i]->present = 0;
     hardfile[i]->enabled = HDF_DISABLED;
     hardfile[i]->name[0] = '\0';
   }
+  free(sd_image);
+  free(sector_buffer);
+  sd_image = NULL;
+  sector_buffer = NULL;
+}
+
+// the buffers of hdd.c while a hard file is open; false: no memory
+static bool hdd_mem_get(void) {
+  sd_image = calloc(HARDFILES, sizeof(IDXFile));
+  sector_buffer = malloc(SECTOR_BUFFER_SIZE); // newlib: 8-aligned
+  if (sd_image && sector_buffer) return true;
+  free(sd_image);
+  free(sector_buffer);
+  sd_image = NULL;
+  sector_buffer = NULL;
+  return false;
 }
 
 void ide_hdd_close(void) {
@@ -136,6 +155,11 @@ static void hdd_open(uint8_t slot) {
     d_println("HDD: no hard file");
     return;
   }
+  if (!hdd_mem_get()) {
+    d_println("HDD: no memory for the hard file");
+    fs->is_mounted = false;
+    return;
+  }
   hardfileTYPE *hf = hardfile[HDD_UNIT];
   char dir[sizeof(fs->dir) + 1];
   snprintf(dir, sizeof(dir), "%s%s", fs->dir[0] == '/' ? "" : "/", fs->dir);
@@ -148,7 +172,7 @@ static void hdd_open(uint8_t slot) {
   if (!OpenHardfile(HDD_UNIT, true)) {
     d_printf("HDD: unable to open %s", hf->name); d_println();
     fs->is_mounted = false;
-    hf->name[0] = '\0';
+    hdd_close_files();
     return;
   }
   hdfTYPE *h = &hdf[HDD_UNIT];

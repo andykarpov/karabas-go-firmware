@@ -10,8 +10,8 @@
 // USB CDC serial <-> core UART bridge (TS ZiFi and ZX Evo RS232).
 // The port of the core UART: CDC 1 (Linux ...-if02, "Karabas core serial"), or a USB-UART adapter
 // plugged into the USB host (periph/usb_uart) instead of it: bytes 1:1 both ways, no AT parser, no
-// log, no pacing (link v2: as many as the core takes, link_uart_room(); the rest waits in the USB
-// fifo; link v1: one byte per line time). CDC 0, the control port, has the log, DIAG and the
+// log, no pacing (as many as the core takes, link_uart_room(); the rest waits in the USB fifo).
+// CDC 0, the control port, has the log, DIAG and the
 // AT+KARABAS lines only: its other bytes are dropped, and the core UART does not reach it (the old
 // bridge to the core UART there is gone since 2026-11-19).
 // AT+KARABAS=<cmd> lines from the host are not forwarded, the firmware answers them:
@@ -108,14 +108,9 @@ static void core_out(uint8_t data) {
   if (tud_cdc_n_connected(1)) tud_cdc_n_write(1, &data, 1);
 }
 
-// CDC 1 or the adapter -> the core: link v2 as many as the core takes, link v1 one byte per line time
-static unsigned long clean_last = 0;
+// CDC 1 or the adapter -> the core: as many as the core takes
 static void clean_tick(bool adapter) {
   int room = link_uart_room();
-  if (room < 0) {
-    if (us_now() - clean_last < 10 * 1e6 / serial_speed) return;
-    room = 1;
-  }
   if (room > 64) room = 64;
   for (int i = 0; i < room; i++) {
     int c;
@@ -123,7 +118,6 @@ static void clean_tick(bool adapter) {
     else c = tud_cdc_n_available(1) > 0 ? tud_cdc_n_read_char(1) : -1;
     if (c < 0) break;
     link_uart_put((uint8_t) c);
-    clean_last = us_now();
   }
 }
 
@@ -156,7 +150,7 @@ static void at_list_cores() {
     if (!(fi.fattrib & AM_DIR) && core_file_is_core(fi.fname) && (f = sd_tmp_open(fi.fname, FA_READ)) != NULL) {
       core_file_t cf;
       core_list_item_t c;
-      if (core_file_open(f, fi.fname, &cf)) { // a .kg of other boards is left out
+      if (core_file_open(f, &cf)) { // a .kg of other boards is left out
         core_file_info(f, &cf, &c);
         char line[160];
         snprintf(line, sizeof(line), "+KARABAS:%s;%s;%s;%s\r\n", fi.fname, c.id, c.name, c.build);
@@ -249,14 +243,15 @@ static void at_command(const char *arg) {
     hang_diag_stop();
     msc_reboot_to_msc(strcasecmp(arg, "msc2") == 0 ? 2 : 1);
   } else if (strcasecmp(arg, "esp") == 0 && core.type == CORE_TYPE_BOOT) {
-    esp_mode = true;
+    esp_mode = esp_serial_open();
     esp_crlf.cr = false;
-    host_print("OK\r\n");
+    host_print(esp_mode ? "OK\r\n" : "ERROR\r\n");
   } else if (strcasecmp(arg, "sd2test") == 0 && (core.type == CORE_TYPE_BOOT || img_two_disks())) {
     sd2_test(serial_out);
     img_two_disks_resume();
   } else if (strcasecmp(arg, "uart") == 0) {
     esp_mode = false;
+    esp_serial_close();
     host_print("OK\r\n");
   } else if (strcasecmp(arg, "release") == 0) {
     key_report(0, 0);
@@ -280,10 +275,8 @@ static void esp_write_host_bytes() {
   esp_serial_write((const uint8_t *) out, kg_crlf(&esp_crlf, at_parser.out, at_parser.out_len, out));
 }
 
-// esp mode: host <-> ESP8266 uart, except while Setup Wi-Fi waits for a reply of the module
+// esp mode: host <-> ESP8266 uart
 static void esp_tick() {
-  if (esp_at_busy()) return;
-
   uint8_t buf[64];
   int n = 0;
   while (n < (int) sizeof(buf) && esp_serial_available() > 0) buf[n++] = (uint8_t) esp_serial_read();
@@ -323,7 +316,7 @@ void serial_bridge_tick() {
   host_flush();
   tud_cdc_n_write_flush(1);
   at_control_tick();
-  if (esp_mode && core.type != CORE_TYPE_BOOT) esp_mode = false;
+  if (esp_mode && core.type != CORE_TYPE_BOOT) { esp_mode = false; esp_serial_close(); }
   if (esp_mode) { esp_tick(); return; }
 
   const bool adapter = usb_uart_active();

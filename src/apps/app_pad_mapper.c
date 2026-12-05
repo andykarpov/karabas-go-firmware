@@ -2,13 +2,11 @@
 #include "types.h"
 #include "main.h"
 #include "apps/app_setup.h"
-#include "osd.h"
 #include "input/usb_hid_keys.h"
 #include "usb/hid_driver.h"
 #include "hid_learn.h"
 #include "apps/pad_learn.h"
 #include "apps/app_pad_mapper.h"
-#include "ui/ui_draw.h"
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 
@@ -24,7 +22,6 @@ enum {
 };
 
 #define LIST_REFRESH_MS 500
-#define BTN_WIDTH 10 // Assign and Forget: even lengths, centered exactly
 
 static uint8_t view = V_IDLE;
 static uint32_t list_timer = 0;
@@ -34,32 +31,6 @@ static uint8_t list_btn;   // 0: Assign, 1: Forget
 static bool on_btns;       // the focus: the buttons (else the ports)
 static const char *list_msg;
 static bool list_msg_ok;
-
-static void draw_status(const char *line1, const char *line2) {
-  ui_clear_rows(8, 9);
-  osd_set_color(OSD_COLOR_YELLOW_I, OSD_COLOR_BLACK);
-  osd_set_pos(0, 8); osd_print(line1);
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_set_pos(0, 9); osd_print(line2);
-}
-
-static void draw_buttons() {
-  uint8_t st = pl_state();
-  for (uint8_t i = 0; i < HID_JOY_BUTTONS; i++) {
-    bool current = (st == PL_PRESS || st == PL_RELEASE) && i == pl_btn();
-    osd_set_color(current ? OSD_COLOR_BLACK : OSD_COLOR_WHITE, current ? OSD_COLOR_WHITE : OSD_COLOR_BLACK);
-    osd_fill(0, 11 + i, UI_COL_LAST, 11 + i, ' ');
-    osd_set_pos(0, 11 + i); osd_print(pl_btn_names[i]);
-    osd_set_pos(7, 11 + i);
-    if (pl_mapped(i)) {
-      char buf[24];
-      hid_learn_format_rule(pl_rule(i), buf, sizeof(buf));
-      osd_print(buf);
-    } else if (i < pl_btn() || st >= PL_DONE) {
-      osd_print("-");
-    }
-  }
-}
 
 static bool can_forget() { return pads[port].source == USB_PAD_DRIVER; }
 
@@ -73,42 +44,9 @@ static void pad_source(const usb_pad_t *p, char *out, size_t size) {
   }
 }
 
-static void draw_list() {
-  ui_clear_rows(8, UI_ROW_BODY_LAST);
-  osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-  osd_set_pos(0, 8); osd_print("Port Pad       Mapped by");
-  for (uint8_t i = 0; i < 2; i++) {
-    const usb_pad_t *p = &pads[i];
-    bool chosen = i == port;
-    osd_set_color(chosen ? OSD_COLOR_BLACK : OSD_COLOR_WHITE, chosen ? OSD_COLOR_WHITE : OSD_COLOR_BLACK);
-    osd_fill(0, 10 + i, UI_COL_LAST, 10 + i, ' ');
-    osd_set_pos(0, 10 + i);
-    char src[18], buf[33];
-    if (p->source == USB_PAD_NONE && p->vid == 0) {
-      snprintf(buf, sizeof(buf), "%u    -", i + 1);
-    } else {
-      pad_source(p, src, sizeof(src));
-      snprintf(buf, sizeof(buf), "%u    %04x:%04x %s", i + 1, p->vid, p->pid, src);
-    }
-    osd_print(buf);
-  }
-  ui_button(0, 14, BTN_WIDTH, "Assign", on_btns && list_btn == 0);
-  if (can_forget()) ui_button(BTN_WIDTH + 1, 14, BTN_WIDTH, "Forget", on_btns && list_btn == 1);
-  if (list_msg) {
-    osd_set_color(list_msg_ok ? OSD_COLOR_GREEN_I : OSD_COLOR_RED_I, OSD_COLOR_BLACK);
-    osd_set_pos(0, 16); osd_print(list_msg);
-  }
-  osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-  osd_set_pos(0, 18); osd_print("Assign: learns the pad you press");
-  osd_set_pos(0, 19); osd_print("a button on, also one not on a");
-  osd_set_pos(0, 20); osd_print("port");
-  osd_set_pos(0, 21); osd_print("Forget: the driver ini -> .bak,");
-  osd_set_pos(0, 22); osd_print("the pad uses its default map");
-  ui_hint("Up/Down: port, then buttons", "Enter: OK, Esc: return");
-}
-
-// the bitmap OSD (link v2): the ports or the learning on its rows
-static void draw2(void) {
+// the ports or the learning on the rows of the screen
+static void draw(void) {
+  if (!osd2_active()) return;
   char buf[48];
   for (uint8_t r = 0; r < UI2_ROWS; r++) ui2_text(r, "", 0);
   if (view == V_LIST) {
@@ -160,46 +98,6 @@ static void draw2(void) {
   ui2_done();
 }
 
-static void draw() {
-  if (osd2_active()) { draw2(); return; }
-  char buf[33];
-  if (view == V_LIST) {
-    draw_list();
-    osd_update();
-    return;
-  }
-  switch (pl_state()) {
-    case PL_SELECT:
-      draw_status("Press a button on the USB pad", "");
-      break;
-    case PL_SETTLE:
-    case PL_REST:
-      snprintf(buf, sizeof(buf), "Pad %04x:%04x", pl_vid(), pl_pid());
-      draw_status(buf, "Release all, don't touch it");
-      break;
-    case PL_PRESS:
-      snprintf(buf, sizeof(buf), "Press %s", pl_btn_names[pl_btn()]);
-      draw_status(buf, "Enter: skip, Backspace: back");
-      break;
-    case PL_RELEASE:
-      snprintf(buf, sizeof(buf), "Release %s", pl_btn_names[pl_btn()]);
-      draw_status(buf, "");
-      break;
-    case PL_DONE:
-      draw_status("Done. Enter: save the driver", "Backspace: redo the last one");
-      break;
-    case PL_SAVED:
-      draw_status("Saved", pl_saved_path());
-      break;
-    case PL_FAILED:
-      draw_status("Could not write the SD card", "");
-      break;
-  }
-  draw_buttons();
-  ui_hint(pl_state() >= PL_SAVED ? "Enter: back to the ports" : "", "Esc: back to the ports");
-  osd_update();
-}
-
 static void show_list() {
   pl_stop();
   usb_pads_get(pads);
@@ -207,19 +105,16 @@ static void show_list() {
   on_btns = false;
   view = V_LIST;
   list_timer = ms_now();
-  ui_clear_body();
   draw();
 }
 
 static void start() {
-  ui_clear_body();
   view = V_MAPPING;
   pl_start();
 }
 
 void app_pad_mapper_overlay() {
   if (osd2_active()) ui2_screen("Map USB gamepad");
-  else ui_screen("Map USB gamepad");
   port = 0;
   list_msg = NULL;
   show_list();
