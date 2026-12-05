@@ -228,7 +228,7 @@ static void item_value(uint8_t i, char *out, size_t size) {
   } else if (item->type == CORE_OSD_TYPE_RADIO) {
     snprintf(out, size, "%-10s", core.osd[item->radio_item].val == i - item->radio_item - 1 ? "(*)" : "( )");
   } else {
-    snprintf(out, size, "%-10s", item->options[item->val].name);
+    snprintf(out, size, "%-10s", core_osd_option(item, item->val));
   }
 }
 
@@ -596,8 +596,8 @@ static int bool_state(uint8_t i) {
   int on_at = -1;
   for (uint8_t k = 0; k < sizeof(offs) / sizeof(offs[0]); k++) {
     char a[16], b[16];
-    snprintf(a, sizeof(a), "%s", item->options[0].name); kg_trim(a);
-    snprintf(b, sizeof(b), "%s", item->options[1].name); kg_trim(b);
+    snprintf(a, sizeof(a), "%s", core_osd_option(item, 0)); kg_trim(a);
+    snprintf(b, sizeof(b), "%s", core_osd_option(item, 1)); kg_trim(b);
     if (!strcasecmp(a, offs[k]) && !strcasecmp(b, ons[k])) on_at = 1;
     if (!strcasecmp(a, ons[k]) && !strcasecmp(b, offs[k])) on_at = 0;
   }
@@ -619,7 +619,7 @@ static void app_core_optlist2(void) {
   for (uint8_t r = 0; r < rows && top + r < n; r++) {
     uint8_t k = top + r;
     char name[40];
-    snprintf(name, sizeof(name), "%s", item->options[k].name);
+    snprintf(name, sizeof(name), "%s", core_osd_option(item, k));
     kg_trim(name);
     ui2_row(r, name, NULL, NULL, UI2_RADIO | (k == item->val ? UI2_ON : 0) | (k == opt_cur ? UI2_SEL : 0));
   }

@@ -187,6 +187,8 @@
 #define MAX_JOY_DRIVERS 255
 #define MAX_OSD_ITEMS 64
 #define MAX_OSD_ITEM_OPTIONS 16
+#define CORE_OPT_NAMES_SIZE 2048 // the pool of the option names of a core (core_item_t)
+#define CORE_OPT_NAME_MAX 16     // the longest option name kept
 #define MAX_EEPROM_ITEMS 256
 #define MAX_EEPROM_BANKS 4
 #define NO_EEPROM_BANK 255

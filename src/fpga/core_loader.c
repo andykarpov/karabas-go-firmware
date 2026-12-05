@@ -487,6 +487,25 @@ static bool kg2_find_file(const core_file_t *cf, int type, uint16_t ofs, uint8_t
 }
 
 // the sections of this board; the user's state is not in the file (the defaults here)
+const char *core_osd_option(const core_osd_t *o, uint8_t j) {
+  if (j >= o->options_len || o->opt_name[j] >= core.opt_names_len) return "";
+  return core.opt_names + o->opt_name[j];
+}
+
+// an option name into the pool: its offset, 0 ("") when the pool is full
+static uint16_t opt_name_add(const char *name) {
+  size_t n = strlen(name);
+  if (n == 0) return 0;
+  if (core.opt_names_len + n + 1 > sizeof(core.opt_names)) {
+    d_printf("Core: no room for the option name %s", name); d_println();
+    return 0;
+  }
+  uint16_t ofs = core.opt_names_len;
+  memcpy(core.opt_names + ofs, name, n + 1);
+  core.opt_names_len += n + 1;
+  return ofs;
+}
+
 static void kg2_read(const core_file_t *cf) {
   core_state_begin();
   uint8_t rec[KG2_ITEM_SIZE];
@@ -540,6 +559,8 @@ static void kg2_read(const core_file_t *cf) {
 
   // the OSD items
   core.osd_len = 0;
+  core.opt_names[0] = '\0';
+  core.opt_names_len = 1;
   uint8_t head_buf[KG2_OSD_HEAD_SIZE];
   kg2_osd_head_t head;
   uint32_t osd_len = cf->kg2.sec[KG2_SEC_OSD].length;
@@ -598,7 +619,9 @@ static void kg2_read(const core_file_t *cf) {
         o->options_len = j;
         break;
       }
-      core_file_str(&file1, cf, opt.name, o->options[j].name, sizeof(o->options[j].name));
+      char name[CORE_OPT_NAME_MAX + 1];
+      core_file_str(&file1, cf, opt.name, name, sizeof(name));
+      o->opt_name[j] = opt_name_add(name);
       o->opt_value[j] = opt.value;
       char key[17];
       core_file_str(&file1, cf, opt.key, key, sizeof(key));
@@ -652,7 +675,7 @@ static void kg2_read(const core_file_t *cf) {
         r->cond_item = o->cond_item;
         r->cond = o->cond;
         cond_value[q] = it.cond_value;
-        strlcpy(r->name, o->options[j].name, sizeof(r->name)); // r is another item than o (snprintf warned -Wrestrict)
+        strlcpy(r->name, core_osd_option(o, j), sizeof(r->name));
         uint8_t h[KG2_OPTION_HOTKEY_SIZE];
         kg2_option_hotkey_t hk;
         if (it.option_hotkeys_ofs &&
@@ -756,7 +779,7 @@ void read_core(const char* filename) {
     d_printf("OSD %d: type: %d name: %s def: %d len: %d keys: [%d %d]", i, core.osd[i].type, core.osd[i].name, core.osd[i].def, core.osd[i].options_len, core.osd[i].keys[0], core.osd[i].keys[1]); 
     d_println();
     for (uint8_t j=0; j<core.osd[i].options_len; j++) {
-      d_print(core.osd[i].options[j].name); d_print(", "); 
+      d_print(core_osd_option(&core.osd[i], j)); d_print(", ");
     } 
     d_println();
     d_print(core.osd[i].hotkey); d_println();

@@ -32,7 +32,9 @@ void flashboot(uint8_t data);
 void core_load_fault_poll(void);
 
 void core_send(uint8_t pos);
-// the byte sent to the core for the value of the osd item pos (its option value, kgo2)
+// the name of the option j of an osd item ("" if it has none)
+const char *core_osd_option(const core_osd_t *o, uint8_t j);
+// the byte sent to the core for the value of the osd item pos (its option value)
 uint8_t core_osd_value(uint8_t pos);
 // the osd item pos is a file item (F: the file mounter, FL: the ioctl file loader)
 bool core_osd_is_file(uint8_t pos);

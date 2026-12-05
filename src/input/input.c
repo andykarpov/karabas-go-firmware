@@ -368,7 +368,7 @@ void input_tick_ui() {
 
 // the popup of a switch changed by a hotkey
 static void hotkey_popup(uint8_t i) {
-  dialog_toast(core.osd[i].name, core.osd[i].options[core.osd[i].val].name);
+  dialog_toast(core.osd[i].name, core_osd_option(&core.osd[i], core.osd[i].val));
 }
 
 // the event was the menu hotkey: the screen it opened does not get its keys

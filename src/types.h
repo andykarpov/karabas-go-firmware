@@ -21,10 +21,6 @@ typedef struct {
 } core_list_item_t;
 
 typedef struct {
-	char name[16+1];
-} core_osd_option_t;
-
-typedef struct {
 	bool is_mounted;
 	bool is_autoload;
 	char ext[256];
@@ -49,7 +45,7 @@ typedef struct {
 	char name[16+1];
 	char hotkey[16+1];
 	uint8_t keys[2];
-	core_osd_option_t options[MAX_OSD_ITEM_OPTIONS];
+	uint16_t opt_name[MAX_OSD_ITEM_OPTIONS]; // the option names: offsets in core.opt_names (core_osd_option())
 	uint8_t options_len;
 	uint8_t val;
 	uint8_t prev_val;
@@ -106,6 +102,10 @@ typedef struct {
 	char drives[17+1];   // kgo2: the names of the physical floppy drives ("A,B"), "" DF0 / DF1 (kg_drive_label)
 	core_osd_t osd[MAX_OSD_ITEMS];
 	uint8_t osd_len;
+	// the option names of all items, 0 terminated, from offset 1 on (offset 0 is ""): the largest
+	// released core (p4096) has 531 bytes
+	char opt_names[CORE_OPT_NAMES_SIZE];
+	uint16_t opt_names_len;
 	core_eeprom_t eeprom[MAX_EEPROM_ITEMS];
 	bool osd_need_save;
 	char dir[256];       // the start dir of the file loader

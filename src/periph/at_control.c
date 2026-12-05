@@ -214,11 +214,11 @@ static void print_item(uint8_t i) {
   } else if (o->type == CORE_OSD_TYPE_TRIGGER) {
     serial_host_print("-;;");
   } else {
-    snprintf(line, sizeof(line), "%u;%s;", o->val, o->val < o->options_len ? o->options[o->val].name : "");
+    snprintf(line, sizeof(line), "%u;%s;", o->val, core_osd_option(o, o->val));
     serial_host_print(line);
     for (uint8_t n = 0; n < o->options_len; n++) {
       if (n) serial_host_print("|");
-      serial_host_print(o->options[n].name);
+      serial_host_print(core_osd_option(o, n));
     }
   }
   serial_host_print("\r\n");
@@ -253,7 +253,7 @@ static bool set_option(uint8_t pos, const char *value) {
     n = atoi(value);
   } else {
     for (uint8_t i = 0; i < o->options_len && n < 0; i++) {
-      if (strcasecmp(o->options[i].name, value) == 0) n = i;
+      if (strcasecmp(core_osd_option(o, i), value) == 0) n = i;
     }
   }
   if (n < 0 || n >= o->options_len) return false;
