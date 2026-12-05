@@ -243,14 +243,15 @@ static void at_command(const char *arg) {
     hang_diag_stop();
     msc_reboot_to_msc(strcasecmp(arg, "msc2") == 0 ? 2 : 1);
   } else if (strcasecmp(arg, "esp") == 0 && core.type == CORE_TYPE_BOOT) {
-    esp_mode = true;
+    esp_mode = esp_serial_open();
     esp_crlf.cr = false;
-    host_print("OK\r\n");
+    host_print(esp_mode ? "OK\r\n" : "ERROR\r\n");
   } else if (strcasecmp(arg, "sd2test") == 0 && (core.type == CORE_TYPE_BOOT || img_two_disks())) {
     sd2_test(serial_out);
     img_two_disks_resume();
   } else if (strcasecmp(arg, "uart") == 0) {
     esp_mode = false;
+    esp_serial_close();
     host_print("OK\r\n");
   } else if (strcasecmp(arg, "release") == 0) {
     key_report(0, 0);
@@ -315,7 +316,7 @@ void serial_bridge_tick() {
   host_flush();
   tud_cdc_n_write_flush(1);
   at_control_tick();
-  if (esp_mode && core.type != CORE_TYPE_BOOT) esp_mode = false;
+  if (esp_mode && core.type != CORE_TYPE_BOOT) { esp_mode = false; esp_serial_close(); }
   if (esp_mode) { esp_tick(); return; }
 
   const bool adapter = usb_uart_active();
