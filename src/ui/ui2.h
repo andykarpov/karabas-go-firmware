@@ -15,6 +15,7 @@ extern "C" {
 #endif
 
 #define UI2_ROWS ui2_rows() // 9 rows of 12 pixels
+#define UI2_ROWS_MAX 9      // for arrays of the rows
 uint8_t ui2_rows(void);
 #define UI2_COLS 41          // characters of a row in the 6x12 font (the scrollbar keeps 4 pixels)
 

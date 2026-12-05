@@ -1,6 +1,5 @@
 #include "types.h"
 #include "config.h"
-#include "osd.h"
 #include "input/usb_hid_keys.h"
 #include "input/sega.h"
 #include "apps/app_core.h"
@@ -9,20 +8,16 @@
 #include "ui/sorts.h"
 #include "file_name.h"
 #include "at_args.h"
-#include "ui/ui_draw.h"
 #include "ui/file_browser.h"
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 #include "kg_list.h"
 
 uint8_t curr_osd_item;
-// the rows of the core menu on screen (as many as a page of the file browser), and the first
-// item shown: a longer menu scrolls with the cursor
-#define MENU_ROWS MAX_CORES_PER_PAGE
+// the first item shown: a longer menu scrolls with the cursor
 static uint8_t menu_top = 0;
 static bool is_filebrowser = false;
 static int filebrowser_slot = -1; // the slot of the file list read last, -1: read it again
-static bool prev_is_filebrowser = false;
 // v2: the list of the options of a switch (Enter on it), its cursor
 static bool is_optlist = false;
 static uint8_t opt_cur = 0;
@@ -191,14 +186,9 @@ static void menu_back(void) {
 // the menu of a file loader core is its Options screen, opened from its file list
 static bool is_options(void) { return core.type == CORE_TYPE_FILELOADER; }
 
-// the rows of the menu: on a sub-page (and on the Options screen) the first two rows are its title
-// and a line under it
+// a sub-page (and the Options screen) has its path as the title, in the header
 static bool has_title(void) { return cur_page || is_options(); }
-// (the bitmap OSD of link v2: its 8 rows, the title takes one)
-static uint8_t menu_rows(void) {
-  if (osd2_active()) return UI2_ROWS; // the title of a sub-page is in the header
-  return has_title() ? MENU_ROWS - 2 : MENU_ROWS;
-}
+static uint8_t menu_rows(void) { return UI2_ROWS; }
 
 // the window keeps the cursor in view; on the first (last) option it goes to the top (bottom), so
 // the text rows before (after) it are seen too, while the cursor stays in it (zx next: its main page
@@ -218,47 +208,7 @@ static void app_core_overlay2(bool force);
 void app_core_overlay(bool force)
 {
   osd_state = state_main;
-  if (osd2_active()) { app_core_overlay2(force); return; }
-
-  // disable popup in overlay mode
-  dialog_hide();
-
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_clear();
-
-  osd_header(core.build, core.id, HW_ID);
-  print_time();
-
-  if (force) {
-    cur_page = 0;
-    memset(page_cursor, 0, sizeof(page_cursor));
-    build_vis();
-    curr_osd_item = first_item();
-    menu_top = 0;
-  }
-  app_core_menu(APP_COREBROWSER_MENU_OFFSET);
-
-  // footer
-  if (!is_filebrowser) {
-    osd_set_pos(0, UI_ROW_HINT_LINE);
-    ui_hotkey("S", "etup ");
-    ui_hotkey("A", "bout");
-    // file mounter items: delete ejects the image
-    for (uint8_t i=0; i<core.osd_len; i++) {
-      if (core.osd[i].type == CORE_OSD_TYPE_FILEMOUNTER) {
-        osd_print(" ");
-        ui_hotkey("Del", " eject");
-        break;
-      }
-    }
-    osd_print(" ");
-    ui_hotkey("Esc", has_title() ? " back" : " hide");
-  }
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK); 
-  osd_line(UI_ROW_HINT);
-  osd_set_pos(0, UI_ROW_HINT + 1);
-  osd_print(is_options() && !cur_page ? "Press Esc to return to files" : "Press Menu+Esc to toggle OSD");
-  osd_update();
+  if (osd2_active()) app_core_overlay2(force);
 }
 
 // the value of a core menu item as shown: the option, the image of a file item
@@ -282,114 +232,11 @@ static void item_value(uint8_t i, char *out, size_t size) {
   }
 }
 
-// the title of a sub-page: the names of the page entries from the main menu ("Video > Advanced"),
-// after "Options" on the Options screen of a file loader core
-static void page_title(uint8_t y) {
-  int path[8];
-  uint8_t n = 0;
-  for (int e = core_osd_page_entry(cur_page); e >= 0 && n < 8; ) {
-    path[n++] = e;
-    uint8_t parent = core.osd[e].page;
-    e = parent ? core_osd_page_entry(parent) : -1;
-  }
-  char text[OSD_SIZE_X + 1];
-  size_t len = snprintf(text, sizeof(text), "%c %s", OSD_CHAR_ARROW_LEFT,
-    is_options() ? (n ? "Options > " : "Options") : "");
-  while (n-- > 0 && len < sizeof(text)) {
-    len += snprintf(text + len, sizeof(text) - len, "%s%s", core.osd[path[n]].name, n ? " > " : "");
-  }
-  ui_row_ink(0, y, text, false, OSD_COLOR_CYAN_I);
-}
-
-// the rows of the core menu: a text row, a separator, or the name, the value (yellow, the cursor
-// on it; a page entry: an arrow) and the hotkey; a disabled item in grey
-void app_core_menu(uint8_t vpos) {
-  menu_sync();
-  if (has_title()) {
-    page_title(vpos++);
-    osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-    osd_line(vpos++);
-  }
-  uint8_t rows = menu_rows();
-  menu_top = menu_window();
-  uint8_t x_end = ui_list_col_end(rows, vis_len);
-  uint8_t hotkey_w = x_end - 22 + 1; // 10 chars, 9 with the scrollbar
-  for (uint8_t row = 0; row < rows; row++) {
-    uint16_t p = menu_top + row;
-    uint8_t y = vpos + row;
-    char text[33];
-    if (p >= vis_len) {
-      ui_row_to(0, x_end, y, "", false, OSD_COLOR_WHITE);
-      continue;
-    }
-    uint8_t i = vis[p];
-    const core_osd_t *item = &core.osd[i];
-    if (item->type == CORE_OSD_TYPE_TEXT) {
-      snprintf(text, sizeof(text), "%s%s", item->name, item->hotkey);
-      ui_row_to(0, x_end, y, text, false, OSD_COLOR_WHITE);
-      continue;
-    }
-    if (item->type == CORE_OSD_TYPE_SEPARATOR) {
-      osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-      osd_set_pos(0, y);
-      for (uint8_t x = 0; x <= x_end; x++) osd_putc(OSD_CHAR_LINE);
-      continue;
-    }
-    bool enabled = core_osd_enabled(i);
-    snprintf(text, 11, "%s", item->name);
-    ui_row_to(0, x_end, y, text, false, enabled ? OSD_COLOR_WHITE : OSD_COLOR_GREY);
-    if (core_osd_selectable(i)) {
-      if (item->type == CORE_OSD_TYPE_PAGE) snprintf(text, 11, "%c         ", OSD_CHAR_ARROW_RIGHT);
-      else item_value(i, text, 11);
-      bool sel = curr_osd_item == i;
-      uint8_t ink = enabled ? OSD_COLOR_YELLOW_I : OSD_COLOR_GREY;
-      osd_set_color(sel ? OSD_COLOR_BLACK : ink, sel ? ink : OSD_COLOR_BLACK);
-      osd_set_pos(11, y); osd_print(text);
-      osd_set_color(enabled ? OSD_COLOR_CYAN_I : OSD_COLOR_GREY, OSD_COLOR_BLACK);
-      snprintf(text, hotkey_w + 1, "%s", item->hotkey);
-      osd_set_pos(22, y); osd_print(text);
-    } else {
-      // a trigger: the hotkey where the value would be (inverted under the cursor)
-      uint8_t ink = enabled ? OSD_COLOR_CYAN_I : OSD_COLOR_GREY;
-      bool sel = curr_osd_item == i;
-      osd_set_color(sel ? OSD_COLOR_BLACK : ink, sel ? ink : OSD_COLOR_BLACK);
-      snprintf(text, x_end - 11 + 2, "%s", item->hotkey);
-      osd_set_pos(11, y); osd_print(text);
-    }
-  }
-  ui_scrollbar(vpos, rows, menu_top, rows, vis_len);
-  // no osd_update() here: app_core_overlay() draws the footer first, else the cleared footer
-  // went out and came back on every move
-}
-
+// the change is written into /config/<id>.ini a moment later (core_state)
 void app_core_save(uint8_t pos)
 {
-    if (pos >= core.osd_len) { core.osd_need_save = false; return; } // a setup app row of the v2 menu
-    if (core.format != CORE_FORMAT_KGO1) {
-      core.osd_need_save = false; // kgo2: /config/<id>.ini, written a moment later (core_state)
-      core_state_changed();
-      return;
-    }
-    if (!sd_open(&file1, core.filename, FA_READ | FA_WRITE)) {
-      d_println("Unable to open bitstream file to write");
-      return;
-    }
-    core.osd_need_save = false;
-    if (core_osd_is_file(pos)) {
-      // save file mounter data (dir, filename) into the core
-      uint32_t offset = file_slots[core.osd[pos].slot_id].offset_dir;
-      file_seek(offset); 
-      file_write_bytes(file_slots[core.osd[pos].slot_id].dir, 256);
-      offset = file_slots[core.osd[pos].slot_id].offset_filename;
-      file_seek(offset); 
-      file_write_bytes(file_slots[core.osd[pos].slot_id].filename, 256);
-    } else {
-      // save switch state into the core
-      core.osd[pos].prev_val = core.osd[pos].val;
-      file_seek(FILE_POS_SWITCHES_DATA + pos);
-      sd_write(&file1, &core.osd[pos].val, 1);
-    }
-    sd_close(&file1);
+  core.osd_need_save = false;
+  if (pos < core.osd_len) core_state_changed(); // not a setup app row of the menu
 }
 
 // the file browser in the dir of the slot, which has just changed (the image stays mounted
@@ -397,7 +244,7 @@ void app_core_save(uint8_t pos)
 static void filebrowser_dir_changed() {
   d_print("Enter directory "); d_print(cur_slot()->dir); d_println();
   app_core_init_filebrowser();
-  app_core_filebrowser(APP_COREBROWSER_MENU_OFFSET);
+  app_core_filebrowser();
 }
 
 // Enter in the file browser: eject, a physical drive, the root, the parent, a dir or an image.
@@ -569,20 +416,14 @@ void app_core_on_keyboard() {
 
   if (need_redraw) {
     need_redraw = false;
-    // cls screen while changing screen mode
-    if (prev_is_filebrowser != is_filebrowser && !osd2_active()) {
-      prev_is_filebrowser = is_filebrowser;
-      osd_fill(0, APP_COREBROWSER_MENU_OFFSET, UI_COL_LAST, APP_COREBROWSER_MENU_OFFSET + 16, ' ');
-    }
     if (is_filebrowser) {
       if (filebrowser_slot == -1 || filebrowser_slot != core.osd[curr_osd_item].slot_id) {
         filebrowser_slot = app_core_init_filebrowser();
       }
       if (filebrowser_slot != -1) {
-        app_core_filebrowser(APP_COREBROWSER_MENU_OFFSET);
+        app_core_filebrowser();
       } else {
         is_filebrowser = false;
-        prev_is_filebrowser = false;
         app_core_overlay(false);
       }
     } else {
@@ -593,7 +434,6 @@ void app_core_on_keyboard() {
   if (core.osd_need_save) {
     app_core_save(curr_osd_item);
   }
-  osd_update();
 }
 
 int app_core_init_filebrowser() {
@@ -666,9 +506,8 @@ int app_core_init_filebrowser() {
   return core.osd[curr_osd_item].slot_id;
 }
 
-// the browser, and the extensions of the slot on the last hint row (the toggle hint is back
-// with the menu)
-void app_core_filebrowser(uint8_t vpos) {
+// the browser, the extensions of the slot in the header
+void app_core_filebrowser(void) {
   if (osd2_active()) {
     char b[64] = "Enter choose  Bksp up  Esc back   ";
     size_t k = strlen(b);
@@ -678,13 +517,8 @@ void app_core_filebrowser(uint8_t vpos) {
     char ex[32]; // the browser shows only these: said in the header
     kg_exts_text(cur_slot()->ext, ex, 20);
     ui2_screen_note(title, ex, true);
-    fb_draw_v2(cur_slot()->dir, b);
-    return;
+    fb_draw(cur_slot()->dir, b);
   }
-  char b[OSD_SIZE_X + 1] = "Files: ";
-  kg_exts_text(cur_slot()->ext, b + 7, OSD_SIZE_X - 7);
-  ui_row(0, UI_ROW_HINT + 1, b[7] ? b : "Files: all", false);
-  fb_draw(vpos, cur_slot()->dir, true); // sends the OSD
 }
 
 static void send_file(uint8_t pos, bool popup) {
@@ -736,8 +570,6 @@ void app_core_eject_item(uint8_t pos) {
   app_core_eject(pos);
   app_core_save(pos);
 }
-
-// ---- the core menu on the bitmap OSD (link v2) ----
 
 // the title of a sub-page as text (the path of its page entries)
 static void page_title_text(char *text, size_t size) {

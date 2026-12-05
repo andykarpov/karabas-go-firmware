@@ -79,9 +79,6 @@ void spi_bus_unlock() {
 // hooks called by lib/ft812 around its own SPI0 transactions
 void ft812_bus_lock(void) { spi_bus_lock(); }
 void ft812_bus_unlock(void) { spi_bus_unlock(); }
-// and by lib/osd around a redraw
-void osd_bus_lock(void) { spi_bus_lock(); }
-void osd_bus_unlock(void) { spi_bus_unlock(); }
 
 void link_set_dispatch_task(void *task) {
   dispatch_task = (TaskHandle_t) task;

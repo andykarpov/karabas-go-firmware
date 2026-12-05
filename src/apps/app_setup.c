@@ -1,13 +1,11 @@
 #include "config.h"
 #include "types.h"
 #include "main.h"
-#include "osd.h"
 #include "input/usb_hid_keys.h"
 #include "input/sega.h"
 #include "apps/app_setup.h"
 #include "apps/app_core.h"
 #include "ui/sorts.h"
-#include "ui/ui_draw.h"
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 // the Setup screen: a list of the setup apps; Wi-Fi and Settings only in the BOOT core
@@ -52,33 +50,21 @@ static bool from_menu = false;
 void app_setup_opened_from_menu(bool m) { from_menu = m; }
 uint8_t app_setup_back(void) { return from_menu ? state_main : state_setup; }
 
+// each opens a screen: the arrow, as the same entries at the end of a core menu
 static void setup_menu_draw() {
+  if (!osd2_active()) return;
   uint8_t n = setup_count();
-  if (osd2_active()) {
-    // each opens a screen: the arrow, as the same entries at the end of a core menu
-    for (uint8_t pos = 0; pos < n && pos < UI2_ROWS; pos++)
-      ui2_row(pos, setup_item(pos)->label, NULL, NULL, (pos == setup_sel ? UI2_SEL : 0) | UI2_ARROW);
-    ui2_done();
-    return;
-  }
-  for (uint8_t pos = 0; pos < n; pos++) {
-    ui_row(0, UI_ROW_BODY + pos, setup_item(pos)->label, pos == setup_sel);
-  }
+  for (uint8_t pos = 0; pos < n && pos < UI2_ROWS; pos++)
+    ui2_row(pos, setup_item(pos)->label, NULL, NULL, (pos == setup_sel ? UI2_SEL : 0) | UI2_ARROW);
+  ui2_done();
 }
 
 void app_setup_overlay() {
-  if (osd2_active()) {
-    ui2_screen("Setup");
-    if (setup_sel >= setup_count()) setup_sel = 0;
-    ui2_hint("Up / Down: choose, Enter: open", "Esc: back");
-    setup_menu_draw();
-    return;
-  }
-  ui_screen("Setup");
   if (setup_sel >= setup_count()) setup_sel = 0;
+  if (!osd2_active()) return;
+  ui2_screen("Setup");
+  ui2_hint("Up / Down: choose, Enter: open", "Esc: back");
   setup_menu_draw();
-  ui_hint("Please use arrows to navigate", "Press Esc to exit setup");
-  osd_update();
 }
 
 void app_setup_on_keyboard() {
@@ -100,5 +86,4 @@ void app_setup_on_keyboard() {
   }
 
   setup_menu_draw();
-  osd_update();
 }

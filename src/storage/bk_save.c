@@ -1,4 +1,5 @@
 #include "main.h"
+#include "ui/osd2.h"
 #include "ui/dialog.h"
 #include "bk_save.h"
 #include "file_name.h"
@@ -150,10 +151,7 @@ bool bk_flush() {
     img_tick();
     uint32_t n = img_writes() - writes;
     if (n != shown) {
-      if (shown == 0 && !is_osd) {
-        osd_clear();
-        osd_show_menu();
-      }
+      if (shown == 0 && !is_osd) osd2_show(true);
       dialog_progress("Saving...", n, bk_sectors);
       shown = n;
     }

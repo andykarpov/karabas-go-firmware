@@ -285,7 +285,6 @@
 #define MAX_FILES 255
 #define MAX_FILE_SLOTS 8
 #define MAX_JOY_DRIVERS 255
-#define MAX_CORES_PER_PAGE 16
 #define MAX_OSD_ITEMS 64
 #define MAX_OSD_ITEM_OPTIONS 16
 #define MAX_EEPROM_ITEMS 256
@@ -330,7 +329,6 @@
 #define BOARD_NAME "Karabas miniGO rev.G" // the header of the text boot menu (link v2)
 #endif
 
-#define APP_COREBROWSER_MENU_OFFSET 5
 
 #define SORT_HASH_LEN 4
 #define SORT_DIR_MARK '\x01' // hash[0] of a dir in the file browser: the dirs sort before the files

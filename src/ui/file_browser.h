@@ -1,6 +1,6 @@
 #pragma once
 
-// The file browser of the text OSD: a sorted list of the files of a dir on the SD card (by their
+// The file browser of the OSD: a sorted list of the files of a dir on the SD card (by their
 // ids, sd_file_id), drawn a page at a time with the names cached, moved by the navigation keys.
 // The file loader and the F / FL items of the core menu fill it with what they show.
 // Entries without a file (id 0) are the ones of the core menu: the eject entry, the physical
@@ -38,13 +38,9 @@ bool fb_is_dir(uint16_t i);      // a subdir (not the root or the parent)
 
 // moves the selection by a navigation key (ui_list_key); true if the key was a move
 bool fb_key(uint8_t key);
-// draws the page of the selection from row top: the names (read from dir when the page changed),
-// a line, then "Dir <dir>" when show_dir (its end, if it is long), and the page number (from
-// column 8); returns its row
-uint8_t fb_draw(uint8_t top, const char *dir, bool show_dir);
-// the bitmap OSD (link v2): the page of the selection on the rows of ui2, exts_hint (the keys,
+// the page of the selection on the rows of ui2, exts_hint (the keys,
 // the extensions) on the first hint line, the page and the dir on the second; sends the screen
-void fb_draw_v2(const char *dir, const char *exts_hint);
+void fb_draw(const char *dir, const char *exts_hint);
 
 #ifdef __cplusplus
 }

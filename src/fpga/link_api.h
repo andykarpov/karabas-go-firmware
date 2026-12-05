@@ -198,8 +198,6 @@ void link_aux_on(link_aux_kind_t kind, void (*cb)(uint8_t a, uint8_t b));
 
 // ---- OSD ----
 
-void link_osd_reg(uint8_t reg, uint8_t value); // the text OSD of v1 (nothing on a v2 core)
-
 // the bitmap OSD of v2 (docs/link_v2.md 5.3); nothing on a v1 core
 bool link_osd2(void);                             // the core has the bitmap OSD (its STATUS size)
 void link_osd2_enable(bool on);

@@ -1,16 +1,14 @@
 #include "config.h"
 #include "types.h"
 #include "main.h"
-#include "osd.h"
 #include "apps/app_msc.h"
-#include "ui/ui_draw.h"
 #include "ui/ui2.h"
 #include "ui/osd2.h"
 
 // the screen of the USB mass storage mode: the boot core shows it while the PC has the SD card
 // (msc_check_boot), nothing else runs until the card is ejected
 
-#define MSC_LINES 6 // of up to 32 chars (the text OSD), each line centered on the bitmap OSD
+#define MSC_LINES 6 // each line centered
 
 static const char *const lines[MSC_LINES] = {
   "The SD card is connected to the",
@@ -43,21 +41,12 @@ static const char *const *msc_lines() {
 }
 
 void app_msc_overlay() {
-  if (osd2_active()) {
-    ui2_screen_note("USB mass storage", NULL, false);
-    ui2_center(MSC_LINES, 0);
-    const char *const *l = msc_lines();
-    for (uint8_t i = 0; i < MSC_LINES; i++) ui2_text_center(i, l[i]); // each line in the middle
-    ui2_done();
-    return;
-  }
-  ui_screen("USB mass storage");
-  osd_set_color(OSD_COLOR_CYAN_I, OSD_COLOR_BLACK);
+  if (!osd2_active()) return;
+  ui2_screen_note("USB mass storage", NULL, false);
+  ui2_center(MSC_LINES, 0);
   const char *const *l = msc_lines();
-  for (uint8_t i = 0; i < MSC_LINES; i++) {
-    osd_set_pos(0, 9 + i); osd_print(l[i]);
-  }
-  osd_update();
+  for (uint8_t i = 0; i < MSC_LINES; i++) ui2_text_center(i, l[i]); // each line in the middle
+  ui2_done();
 }
 
 void app_msc_on_keyboard() {

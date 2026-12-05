@@ -13,7 +13,6 @@
 #include "apps/app_msc.h"
 #include "masked_input.h"
 #include "kg_list.h"
-#include "ui/ui_draw.h"
 
 // OSD state and the app screens (one per osd_state)
 
@@ -88,18 +87,17 @@ bool ui_root_esc(uint8_t key) {
   return key == KEY_ESC && esc_new && core.type != CORE_TYPE_BOOT && core.type != CORE_TYPE_HIDDEN;
 }
 
-// show a popup and hide it after 500 ms
-void ui_popup_start(uint8_t i) {
+// the popup on screen is hidden after 500 ms
+void ui_popup_start(void) {
   is_popup_hiding = true;
   popup_timer = ms_now();
-  osd_show_popup(i);
 }
 
 void ui_osd_hide() {
   if (is_osd_hiding) return;
   is_osd_hiding = true;
   hide_timer = ms_now();
-  osd_hide_menu();
+  osd2_show(false);
 }
 
 // another core is loaded in place (core_list_return()): a hide or a popup timer of the core
@@ -126,53 +124,13 @@ void ui_tick() {
   // hide popup after 500 ms
   if (is_popup_hiding && ms_since(popup_timer) >= 500) {
     is_popup_hiding = false;
-    osd_hide_popup();
+    osd2_popup(0, 0, 0, 0, 0, false);
     osd_handle(true); // reinit osd
   }
 }
 
-void ui_button(uint8_t x, uint8_t y, uint8_t width, const char *label, bool focused) {
-  osd_set_color(OSD_COLOR_BLACK, focused ? OSD_COLOR_YELLOW_I : OSD_COLOR_GREY);
-  osd_fill(x, y, x + width - 1, y, ' ');
-  uint8_t len = strlen(label);
-  osd_set_pos(x + (len < width ? (width - len) / 2 : 0), y);
-  osd_print(label);
-}
-
-void print_time() {
-  osd_set_pos(UI_COL_CLOCK, 0);
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  // the C++ of old: a static initialized once to !false, so the dots never blinked
-  static const bool dots_blink = true;
-  uint8_t h = rtc_get_hour();
-  uint8_t m = rtc_get_minute();
-  uint8_t s = rtc_get_second();
-  char sep = dots_blink ? ':' : ' ';
-  osd_printf("%02u%c%02u%c%02u", h, sep, m, sep, s);
-
-  osd_set_pos(UI_COL_CLOCK, 1);
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  uint8_t d = rtc_get_day();
-  uint8_t mo = rtc_get_month();
-  uint8_t y = rtc_get_year();
-  osd_printf("%02u/%02u/%02u", d, mo, y);
-
-  // the build line of the header: the FPGA core and the MCU firmware in turn, 3 s each
-  osd_set_pos(19, 2);
-  osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-  if ((ms_now() / 3000) % 2 == 0) osd_printf("FPGA %-8.8s", core.build);
-  else osd_printf(" MCU %-8.8s", STRINGIZE_VALUE_OF(BUILD_VER));
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-}
-
 void on_time() {
-  if (osd2_active()) {
-    if (is_osd) ui2_clock(); // the header of the v2 screens
-  } else {
-    print_time();
-    osd_update();
-  }
-
+  if (osd2_active() && is_osd) ui2_clock(); // the header of the screens
 }
 
 static bool in_report(const hid_keyboard_report_t *r, uint8_t key) {

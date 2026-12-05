@@ -20,7 +20,6 @@
 #include "config.h"
 #include "types.h"
 #include "ft812.h"
-#include "osd.h"
 #include "rtc.h"
 #include "input/sega.h"
 #include "usb/hid_app.h"

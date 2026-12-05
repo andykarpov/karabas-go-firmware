@@ -2,13 +2,11 @@
 #include "types.h"
 #include "main.h"
 #include "apps/app_setup.h"
-#include "osd.h"
 #include "input/usb_hid_keys.h"
 #include "input/sega.h"
 #include "masked_input.h"
 #include "time_zone.h"
 #include "apps/app_rtc.h"
-#include "ui/ui_draw.h"
 #include "ui/osd2.h"
 #include "ui/ui2.h"
 #include "apps/clock_edit.h"
@@ -20,16 +18,6 @@
 // apps/clock_edit, shared with the Clock page of the graphic setup.
 
 enum { F_DATE, F_TIME, F_TZ, F_SAVE, F_CANCEL, F_SYNC, F_COUNT };
-
-#define ROW_DATE 8
-#define ROW_TIME 10
-#define ROW_TZ 12
-#define ROW_BUTTONS 14
-#define ROW_ERROR 16
-#define ROW_HINT 18
-#define FIELD_X 6
-#define TZ_WIDTH 10 // the selector of the zone, as wide as the date field
-#define BTN_WIDTH 10
 
 static uint8_t focus;
 
@@ -48,40 +36,8 @@ static uint8_t focus_step(uint8_t f, int d) {
   return f;
 }
 
-static void draw_field(uint8_t y, const char *label, const char *hint, const kg_field_t *f, bool focused) {
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_set_pos(0, y); osd_print(label);
-  osd_set_pos(FIELD_X, y);
-  for (uint8_t i = 0; i < f->len; i++) {
-    if (focused && i == f->pos) {
-      osd_set_color(OSD_COLOR_BLACK, OSD_COLOR_CYAN_I);
-    } else if (focused) {
-      osd_set_color(OSD_COLOR_BLACK, OSD_COLOR_WHITE);
-    } else {
-      osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-    }
-    osd_putc(f->text[i]);
-  }
-  osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-  osd_set_pos(FIELD_X + f->len + 2, y); osd_print(hint);
-}
-
-// as a choice of Settings: UTC+03:00 under the digits of the fields, on yellow when focused
-static void draw_tz(bool focused) {
-  char v[TZ_WIDTH + 1], tz[10];
-  kg_tz_format(ce_tz(), tz, sizeof(tz));
-  snprintf(v, sizeof(v), "UTC%-*s", TZ_WIDTH - 3, tz);
-  osd_set_color(OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_set_pos(0, ROW_TZ); osd_print("Zone");
-  if (focused) osd_set_color(OSD_COLOR_BLACK, OSD_COLOR_YELLOW_I);
-  else osd_set_color(OSD_COLOR_CYAN_I, OSD_COLOR_BLACK);
-  osd_set_pos(FIELD_X, ROW_TZ); osd_print(v);
-  osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-  osd_set_pos(FIELD_X + TZ_WIDTH + 2, ROW_TZ); osd_print("for NTP sync");
-}
-
-// the bitmap OSD (link v2)
-static void draw2(void) {
+static void draw(void) {
+  if (!osd2_active()) return;
   const kg_field_t *d = ce_field(CE_DATE), *t = ce_field(CE_TIME);
   ui2_center(0, 0);
   for (uint8_t r = 0; r < UI2_ROWS; r++) ui2_text(r, "", 0);
@@ -109,39 +65,12 @@ static void draw2(void) {
   ui2_done();
 }
 
-static void draw() {
-  if (osd2_active()) { draw2(); return; }
-  draw_field(ROW_DATE, "Date", "DD.MM.YYYY", ce_field(CE_DATE), focus == F_DATE);
-  draw_field(ROW_TIME, "Time", "HH:MM", ce_field(CE_TIME), focus == F_TIME);
-  if (has_ntp()) draw_tz(focus == F_TZ);
-  // the labels have even lengths, so they center exactly in the even width
-  ui_button(0, ROW_BUTTONS, BTN_WIDTH, "Save", focus == F_SAVE);
-  ui_button(BTN_WIDTH + 1, ROW_BUTTONS, BTN_WIDTH, "Cancel", focus == F_CANCEL);
-  if (has_ntp()) ui_button(2 * (BTN_WIDTH + 1), ROW_BUTTONS, BTN_WIDTH, "NTP sync", focus == F_SYNC);
-  uint8_t kind;
-  const char *status = ce_message(&kind);
-  osd_set_color(kind == CE_MSG_ERROR ? OSD_COLOR_RED_I : kind == CE_MSG_OK ? OSD_COLOR_GREEN_I : OSD_COLOR_WHITE, OSD_COLOR_BLACK);
-  osd_fill(0, ROW_ERROR, UI_COL_LAST, ROW_ERROR, ' ');
-  if (status) { osd_set_pos(0, ROW_ERROR); osd_print(status); }
-  osd_set_color(OSD_COLOR_GREY, OSD_COLOR_BLACK);
-  osd_fill(0, ROW_HINT, UI_COL_LAST, ROW_HINT, ' ');
-  osd_set_pos(0, ROW_HINT);
-  if (focus == F_TZ) osd_print("UTC offset, no summer time");
-  else if (focus == F_SYNC) osd_print("The time from NTP over Wi-Fi");
-  osd_update();
-}
-
 void app_rtc_overlay() {
   ce_open();
   focus = F_DATE;
-  if (osd2_active()) {
-    ui2_screen("Setup RTC");
-    ui2_hint("Digits: edit, Up / Down: next", "Enter: OK, Esc: cancel");
-    draw();
-    return;
-  }
-  ui_screen("Setup RTC");
-  ui_hint("Digits: edit, Up/Down: next", "Enter: OK, Esc: cancel");
+  if (!osd2_active()) return;
+  ui2_screen("Setup RTC");
+  ui2_hint("Digits: edit, Up / Down: next", "Enter: OK, Esc: cancel");
   draw();
 }
 

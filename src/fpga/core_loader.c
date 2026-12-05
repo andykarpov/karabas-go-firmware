@@ -4,7 +4,6 @@
 #include "ui/osd2.h"
 #include "ui/dialog.h"
 #include "diag/hang_diag.h"
-#include "ui/osd_font.h"
 #include "input/ps2kbd.h"
 #include "input/usb_hid_keys.h"
 #include "kg_format.h"
@@ -404,13 +403,6 @@ static void configure(const char* filename, bool clear_sram) {
   link_sys_init(true);
   link_sys_hw_setup(LINK_HW_BOARD, HW_ID);
   link_sys_hw_setup(LINK_HW_DVI_ONLY, hw_setup.dvi_only);
-  // trigger font loader reset
-  hang_step(0xa2);
-  osd_font_reset();
-  // send font data
-  for (int i=0; i<OSD_FONT_SIZE; i++) {
-    osd_font_send(osd_font[i]);
-  }
   hang_step(0xa3);
   read_core(filename);
   send_build_ids();
@@ -961,11 +953,7 @@ void read_core(const char* filename) {
   }
 
   dialog_hide();
-  if (is_osd) {
-    osd_show_menu();
-  } else {
-    osd_hide_menu();
-  }
+  osd2_show(is_osd);
 
   osd_handle(true);
 }

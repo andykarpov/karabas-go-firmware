@@ -6,7 +6,6 @@
 #include "main.h"
 #include "fpga/core_list.h"
 #include "ui/sorts.h"
-#include "osd.h"
 #include "apps/app_core.h"
 
 core_list_item_t *cores = NULL; // on the heap, cores_len items
