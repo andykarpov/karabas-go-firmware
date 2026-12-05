@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 // Debug output (d_print* macros in config.h), from any task, core or irq. Everything goes to a
@@ -20,7 +21,9 @@ void debug_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void debug_vprintf(const char *fmt, va_list ap);
 void debug_flush(void);
 void debug_drain(void);
-void debug_discard(void); // drops what is buffered and not sent yet
+// the buffer while debug is on (from the heap); off: it is freed with what it holds, the output
+// dropped until it is on again
+void debug_out_enable(bool on);
 void debug_set_owner_task(void *task); // the task that writes to the CDC (APP)
 
 #ifdef __cplusplus

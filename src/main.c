@@ -144,8 +144,7 @@ static void karabas_setup()
   // also in MSC mode, and before it: then the host reads the card from the USBD task.
   // debug=0 (the default): the boot log so far is dropped, or the main loop would send it as
   // soon as a terminal opens the port
-  load_setup();
-  if (!hw_setup.debug_enabled) debug_discard();
+  load_setup(); // debug=0: the buffer of the boot log goes (debug_out_enable())
 
   // msc mode asked by the reboot before (AT+KARABAS=msc, the msc button action)
   msc_check_boot();
@@ -355,6 +354,7 @@ void vApplicationMallocFailedHook(void) {
 }
 
 int main() {
+  debug_out_enable(true); // the boot log, until karabas.ini says whether debug is on
   // PIO-USB needs a multiple of 12 MHz; clk_peri (SPI, I2C) stays at 48 MHz from the USB PLL
   set_sys_clock_khz(120000, true);
   // the flash size (the slots of the firmware update), before the other core runs

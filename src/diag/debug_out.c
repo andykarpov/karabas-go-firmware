@@ -11,9 +11,11 @@ static TaskHandle_t owner_task = NULL;
 // all output, until the owner sends it (as much as the CDC fifo takes), and for everyone until
 // a terminal opens the port: after a reboot the host needs a moment to bring the CDC port back, and the
 // boot log (usb enumeration included) would be lost otherwise
+// The buffer is on the heap while debug is on (debug_out_enable()): debug=0, the default, gives
+// its 8 KB back once karabas.ini is read.
 #define DEBUG_BUF_SIZE 8192
 
-static uint8_t debug_buf[DEBUG_BUF_SIZE];
+static uint8_t *debug_buf = NULL;
 static volatile uint32_t debug_head = 0; // write position (producers, under the lock)
 static volatile uint32_t debug_tail = 0; // read position (owner, under the lock)
 static volatile uint32_t debug_dropped = 0;
@@ -22,6 +24,22 @@ static spin_lock_t *debug_lock;
 // before main(), as the C++ static initializer it was: the boot log starts early
 __attribute__((constructor)) static void debug_lock_init(void) {
   debug_lock = spin_lock_init(spin_lock_claim_unused(true));
+}
+
+void debug_out_enable(bool on) {
+  uint8_t *b = on && !debug_buf ? malloc(DEBUG_BUF_SIZE) : NULL; // malloc not under the spinlock
+  uint8_t *spare = b;
+  uint32_t save = spin_lock_blocking(debug_lock);
+  if (on && !debug_buf && b) {
+    debug_buf = b;
+    spare = NULL;
+  } else if (!on) {
+    spare = debug_buf; // with what it holds (debug=0: the boot log is dropped)
+    debug_buf = NULL;
+    debug_tail = debug_head;
+  }
+  spin_unlock(debug_lock, save);
+  free(spare);
 }
 
 void debug_set_owner_task(void *task) {
@@ -41,7 +59,7 @@ static bool is_owner() {
 
 static size_t debug_buffer(const uint8_t *data, size_t len) {
   uint32_t save = spin_lock_blocking(debug_lock);
-  for (size_t i = 0; i < len; i++) {
+  for (size_t i = 0; debug_buf && i < len; i++) {
     if (debug_head - debug_tail >= DEBUG_BUF_SIZE) {
       debug_dropped += len - i;
       break;
@@ -63,7 +81,7 @@ void debug_drain() {
     if (room > sizeof(chunk)) room = sizeof(chunk);
     size_t n = 0;
     uint32_t save = spin_lock_blocking(debug_lock);
-    while (n < room && debug_tail != debug_head) {
+    while (debug_buf && n < room && debug_tail != debug_head) {
       chunk[n++] = debug_buf[debug_tail % DEBUG_BUF_SIZE];
       debug_tail++;
     }
@@ -80,12 +98,6 @@ void debug_drain() {
     int len = snprintf(b, sizeof(b), "[debug output buffer overflow, %lu bytes dropped]\r\n", (unsigned long) reported_dropped);
     debug_buffer((const uint8_t *) b, len); // goes out with the next drain
   }
-}
-
-void debug_discard() {
-  uint32_t save = spin_lock_blocking(debug_lock);
-  debug_tail = debug_head;
-  spin_unlock(debug_lock, save);
 }
 
 // everything goes through the buffer; the owner sends what fits right away

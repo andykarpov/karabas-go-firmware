@@ -342,7 +342,10 @@ bool at_control_command(const char *arg) {
   else if ((v = after(arg, "usbhub:"))) reply(at_usbhub(v));
   else if ((v = after(arg, "debug:"))) {
     bool ok = strcmp(v, "0") == 0 || strcmp(v, "1") == 0;
-    if (ok) hw_setup.debug_enabled = v[0] == '1';
+    if (ok) {
+      hw_setup.debug_enabled = v[0] == '1';
+      debug_out_enable(hw_setup.debug_enabled);
+    }
     reply(ok);
   }
   else if (strcasecmp(arg, "sync") == 0) {

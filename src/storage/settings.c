@@ -32,7 +32,7 @@ static void ini_bool(const char *section, const char *key, bool *val) {
 
 setup_t hw_setup;
 
-void load_setup() {
+static void read_setup(void) {
 
   const size_t bufferLen = INI_LINE_BUF;
   char buffer[bufferLen];
@@ -174,6 +174,11 @@ void load_setup() {
     ini_text = NULL;
     return;
   }
+}
+
+void load_setup() {
+  read_setup();
+  debug_out_enable(hw_setup.debug_enabled);
 }
 
 typedef struct {
@@ -322,6 +327,7 @@ bool save_setup(const setup_t *s) {
   if (!ini_write(items, count)) return false;
   bool resort = s->core_sort != o->core_sort;
   hw_setup = *s;
+  debug_out_enable(hw_setup.debug_enabled);
   matrix_setup(&hw_setup);
   if (resort) core_list_sort();
   return true;
