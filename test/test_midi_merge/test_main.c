@@ -69,6 +69,16 @@ static void test_full_buffer_drops() {
   TEST_ASSERT_EQUAL_UINT32(40 - 16, m.dropped);   // a ring of 16 holds 16
 }
 
+// the PC side puts one USB-MIDI packet at a time: a SysEx in packets of 3 must not let a note in
+static void test_sysex_in_packets() {
+  PUT(1, 0, 0xF0, 0x43, 0x00);
+  PUT(0, 1, 0x90, 0x3C, 0x64);
+  PUT(1, 2, 0x09, 0x20, 0x00);
+  PUT(0, 3, 0x80, 0x3C, 0x00);
+  PUT(1, 4, 0x55, 0xF7);
+  EXPECT(0xF0, 0x43, 0x00, 0x09, 0x20, 0x00, 0x55, 0xF7, 0x90, 0x3C, 0x64, 0x80, 0x3C, 0x00);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_plain_messages_pass);
@@ -77,5 +87,6 @@ int main() {
   RUN_TEST(test_timeout_ends_a_stuck_sysex);
   RUN_TEST(test_waiting_sysex_follows_whole);
   RUN_TEST(test_full_buffer_drops);
+  RUN_TEST(test_sysex_in_packets);
   return UNITY_END();
 }

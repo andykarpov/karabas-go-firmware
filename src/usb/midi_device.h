@@ -20,6 +20,9 @@ void midi_device_in(uint8_t src, const uint8_t *bytes, uint32_t n);
 void midi_device_tick(void);
 // link: the bytes of the core's PORT 2 to the PC (dropped when no PC is there)
 void midi_device_from_core(const uint8_t *bytes, uint32_t n);
+// link: how many bytes of PORT 2 to read now (0 while the last ones wait for the PC: the core's fifo
+// fills and its writer waits, a back pressure instead of a loss)
+uint32_t midi_device_core_room(void);
 
 typedef struct {
   uint32_t pc_rx, pc_tx, core_rx, dropped;

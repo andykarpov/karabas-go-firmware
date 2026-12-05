@@ -62,6 +62,18 @@ static void test_other_cables_and_padding() {
   TEST_ASSERT_EQUAL_UINT8(0, conv(0x01, 0x90, 0x00, 0x00, out)); // reserved CIN
 }
 
+static void test_all_keeps_sysex_and_realtime() {
+  uint8_t out[3];
+  const uint8_t p1[4] = { 0x04, 0xF0, 0x43, 0x00 }, p2[4] = { 0x06, 0x7F, 0xF7, 0x00 }, p3[4] = { 0x0F, 0xF8, 0, 0 };
+  const uint8_t p4[4] = { 0x05, 0xF7, 0, 0 }, p5[4] = { 0x09, 0x90, 0x3C, 0x64 }, p6[4] = { 0x19, 0x90, 0x3C, 0x64 };
+  TEST_ASSERT_EQUAL_UINT8(3, kg_usb_midi_packet_all(p1, out)); TEST_ASSERT_EQUAL_HEX8(0xF0, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(2, kg_usb_midi_packet_all(p2, out)); TEST_ASSERT_EQUAL_HEX8(0xF7, out[1]);
+  TEST_ASSERT_EQUAL_UINT8(1, kg_usb_midi_packet_all(p3, out)); TEST_ASSERT_EQUAL_HEX8(0xF8, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(1, kg_usb_midi_packet_all(p4, out)); TEST_ASSERT_EQUAL_HEX8(0xF7, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(3, kg_usb_midi_packet_all(p5, out));
+  TEST_ASSERT_EQUAL_UINT8(0, kg_usb_midi_packet_all(p6, out)); // cable 1
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_note_on_off);
@@ -70,5 +82,6 @@ int main() {
   RUN_TEST(test_single_bytes);
   RUN_TEST(test_sysex_dropped);
   RUN_TEST(test_other_cables_and_padding);
+  RUN_TEST(test_all_keeps_sysex_and_realtime);
   return UNITY_END();
 }

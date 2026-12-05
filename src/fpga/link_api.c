@@ -577,6 +577,10 @@ static void v2_port_service(void) {
       }
     }
     uint8_t n = st[1];
+    if (port == 2) {
+      const uint32_t room = midi_device_core_room();
+      if (n > room) n = (uint8_t) room;
+    }
     if (n == 0) continue;
     static uint8_t rx[255];
     const uint8_t tx[5] = { T_PORT, 0x03, port, n, 0 };
