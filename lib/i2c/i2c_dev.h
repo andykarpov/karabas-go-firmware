@@ -36,7 +36,7 @@ void i2c_dev_get_stats(i2c_dev_stats_t *s);
 void i2c_dev_lines(bool *sda, bool *scl);
 
 // a test of the recovery: a register read cut in the middle as a reset of the MCU cuts it
-// (the first byte acked, then the block reset): true if the device holds SDA low now. The bus
+// (by hand on the pins: the first byte acked, SCL let go): true if the device holds SDA low now. The bus
 // stays so until the next transfer recovers it (or the next start, after a reboot).
 bool i2c_dev_cut_read(uint8_t addr, uint8_t reg);
 

@@ -200,18 +200,72 @@ void i2c_dev_lines(bool *sda, bool *scl) {
   *scl = gpio_get(scl_pin);
 }
 
+// the cut read by hand (the block does not leave a device in the middle of a byte for sure: a
+// read without a STOP ended with the line free): 100 kHz on the SIO pins
+static void bb_clock_high(void) {
+  line(scl_pin, true);
+  scl_released();
+  busy_wait_us(5);
+}
+
+static void bb_clock_low(void) {
+  line(scl_pin, false);
+  busy_wait_us(5);
+}
+
+static void bb_start(void) { // SCL and SDA high before
+  line(sda_pin, false);
+  busy_wait_us(5);
+  bb_clock_low();
+}
+
+// SCL low before and after; true if acked
+static bool bb_write(uint8_t b) {
+  for (int i = 7; i >= 0; i--) {
+    line(sda_pin, (b >> i) & 1);
+    busy_wait_us(1);
+    bb_clock_high();
+    bb_clock_low();
+  }
+  line(sda_pin, true);
+  busy_wait_us(1);
+  bb_clock_high();
+  bool ack = !gpio_get(sda_pin);
+  bb_clock_low();
+  return ack;
+}
+
 bool i2c_dev_cut_read(uint8_t addr, uint8_t reg) {
-  if (i2c_write_timeout_us(bus, addr, &reg, 1, true, timeout_us(1)) != 1) return false;
-  // one byte without a STOP: the block acks it and holds SCL low for the next command; the
-  // device puts the first bit of its next byte on SDA meanwhile
-  uint8_t b;
-  int r = i2c_read_timeout_us(bus, addr, &b, 1, true, timeout_us(1));
-  busy_wait_us(2 * byte_us);
-  i2c_deinit(bus); // SCL goes up through the pull-up as a reset of the MCU lets it go
+  i2c_deinit(bus);
   pins_to_sio();
-  bool held = !gpio_get(sda_pin);
+  bool ok = gpio_get(sda_pin) && gpio_get(scl_pin);
+  if (ok) {
+    bb_start();
+    ok = bb_write((uint8_t) (addr << 1)) && bb_write(reg);
+    // a repeated start, the address to read
+    line(sda_pin, true);
+    busy_wait_us(1);
+    bb_clock_high();
+    bb_start();
+    ok = ok && bb_write((uint8_t) (addr << 1 | 1));
+    if (ok) {
+      for (int i = 0; i < 8; i++) { // the first byte
+        bb_clock_high();
+        bb_clock_low();
+      }
+      line(sda_pin, false); // acked: the device goes on with the next byte
+      busy_wait_us(1);
+      bb_clock_high();
+      bb_clock_low();
+      line(sda_pin, true); // its first bit is on SDA now
+      busy_wait_us(5);
+    }
+    line(scl_pin, true); // let go of SCL, as a reset of the MCU does
+    busy_wait_us(20);
+  }
+  bool held = ok && !gpio_get(sda_pin);
   block_init();
-  return r == 1 && held;
+  return held;
 }
 
 bool i2c_dev_probe(uint8_t addr) {
