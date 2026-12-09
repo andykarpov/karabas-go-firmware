@@ -68,6 +68,16 @@ void diag_tick() {
     (unsigned long) (input ? uxTaskGetStackHighWaterMark(input) : 0),
     (unsigned long) (matrix ? uxTaskGetStackHighWaterMark(matrix) : 0),
     (unsigned long) (oled ? uxTaskGetStackHighWaterMark(oled) : 0));
+  // the I2C bus: the devices found at the start, the MATRIX frames, the errors and bus resets
+  static uint32_t frames_last = 0;
+  uint32_t frames = periph_matrix_frames();
+  i2c_dev_stats_t i2c;
+  i2c_dev_get_stats(&i2c);
+  d_printf(" | i2c matrix %s %lu fps rtc %s eeprom %s err %lu tmo %lu reset %lu stuck %lu",
+    matrix_present() ? "on" : "off", (unsigned long) ((frames - frames_last) * 1000ULL / elapsed),
+    rtc_has_clock() ? "on" : "off", rtc_has_eeprom() ? "on" : "off", (unsigned long) i2c.errors,
+    (unsigned long) i2c.timeouts, (unsigned long) i2c.recoveries, (unsigned long) i2c.stuck);
+  frames_last = frames;
   usb_diag_print();
   midi_host_stats_t midi;
   midi_host_stats(&midi);

@@ -34,8 +34,8 @@ bool ssd1306_begin(void) {
     0xAF,             // display on
   };
   // found by a NOP command: the I2C interface of the SSD1306 is write only
-  static const uint8_t nop[] = { 0xE3 };
-  if (!commands(nop, sizeof(nop))) return false;
+  static const uint8_t probe[] = { SSD1306_CMD, 0xE3 };
+  if (!i2c_dev_probe_write(SSD1306_ADDR, probe, sizeof(probe))) return false;
   ssd1306_clear();
   return commands(init, sizeof(init));
 }

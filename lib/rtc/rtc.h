@@ -43,6 +43,7 @@ void rtc_begin(rtc_send_t send, rtc_event_t event);
 void rtc_set_flush(void (*flush)(void));
 bool rtc_started(void);
 bool rtc_has_clock(void);              // the DS3231 answered at rtc_begin()
+bool rtc_has_eeprom(void);             // the 24C08 answered at rtc_begin()
 bool rtc_now(kg_datetime_t *dt);       // the last time read, false without a clock
 void rtc_handle(void);                 // reads the clock every 500 ms, sends it to the core
 void rtc_save(void);                   // the time fields into the clock chip

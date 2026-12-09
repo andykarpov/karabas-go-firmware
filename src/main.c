@@ -71,6 +71,20 @@ static void esp_send(uint8_t c) {
   link_esp_put(c);
 }
 
+// a bus reset of i2c_dev while running (from any task: d_print buffers it)
+static void i2c_log(const char *msg) {
+  d_println(msg);
+}
+
+// the bus clear at the start: the log is not on yet when i2c_dev_begin() runs
+static void i2c_log_start(void) {
+  i2c_dev_stats_t st;
+  i2c_dev_get_stats(&st);
+  if (!st.at_start) return;
+  if (st.at_start_clocks < 0) d_println("I2C: the bus was held low at the start and stays stuck");
+  else { d_printf("I2C: the bus was held low at the start, freed by %d clocks", st.at_start_clocks); d_println(); }
+}
+
 // firmware init, runs on core0
 static void karabas_setup()
 {
@@ -114,6 +128,7 @@ static void karabas_setup()
   // I2C
   // all devices on the bus are fast-mode (SSD1306, HT16K33, DS3231, 24xx EEPROM, PCA9536)
   i2c_dev_begin(PIN_I2C_SDA, PIN_I2C_SCL, 400000);
+  i2c_dev_set_log(i2c_log);
 
 #if WAIT_SERIAL
   while (!tud_cdc_connected()) ms_delay(10); // wait for a terminal
@@ -121,6 +136,7 @@ static void karabas_setup()
 
   serial_bridge_begin();
   d_println("Karabas Go RP2040 firmware");
+  i2c_log_start();
 
   // buttons, leds, joysticks
   board_init_io();

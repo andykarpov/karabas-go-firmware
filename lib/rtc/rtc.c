@@ -105,6 +105,7 @@ void rtc_begin(rtc_send_t s, rtc_event_t evt) {
 
 bool rtc_started(void) { return is_started; }
 bool rtc_has_clock(void) { return has_clock; }
+bool rtc_has_eeprom(void) { return has_eeprom; }
 
 bool rtc_now(kg_datetime_t *dt) {
   if (!has_clock || rtc_month == 0) return false; // no clock or not read yet

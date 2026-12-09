@@ -11,7 +11,7 @@
 // was an address + W
 bool pca9536_present(void) {
   uint8_t b;
-  return i2c_dev_read_reg(PCA9536_ADDR, PCA9536_REG_INPUT, &b, 1);
+  return i2c_dev_probe_reg(PCA9536_ADDR, PCA9536_REG_INPUT, &b);
 }
 
 bool pca9536_regs(uint8_t regs[4]) {

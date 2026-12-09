@@ -15,11 +15,16 @@
 #define OLED_TASK_PRIORITY (configMAX_PRIORITIES / 2)
 #define FRAME_MS 20
 
+static volatile uint32_t matrix_frames = 0;
+
+uint32_t periph_matrix_frames(void) { return matrix_frames; }
+
 static void matrix_task(void *param) {
   TickType_t last = xTaskGetTickCount();
   for (;;) {
     vTaskDelayUntil(&last, pdMS_TO_TICKS(FRAME_MS));
     matrix_frame();
+    matrix_frames++;
   }
 }
 
