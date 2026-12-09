@@ -111,9 +111,11 @@ static void test_strings() {
 static void test_loader_old() {
   uint8_t r[KG2_LOADER_SIZE_NAME] = { 12, 0, 1, 0, 2, 0, 3, 0, 0, 0, 12, 0, 9, 0 };
   kg2_loader_t ld;
+  ld.save_name = 0xFFFF; // the parser must write 0, not leave it
   TEST_ASSERT_TRUE(kg2_loader_parse(r, sizeof(r), &ld));
   TEST_ASSERT_EQUAL(0, ld.save_name);
   r[0] = 14;
+  ld.save_name = 0xFFFF;
   TEST_ASSERT_TRUE(kg2_loader_parse(r, KG2_LOADER_SIZE, &ld)); // only 12 bytes read
   TEST_ASSERT_EQUAL(0, ld.save_name);
   TEST_ASSERT_TRUE(kg2_loader_parse(r, sizeof(r), &ld));
