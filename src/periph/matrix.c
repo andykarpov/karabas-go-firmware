@@ -86,7 +86,8 @@ void matrix_ctl_data(uint8_t addr, uint8_t data) {
     if (!core_owns_matrix()) { i2c_bus_unlock(); return; }
     if (data & 0x01) ht16k33_clear();
     if (data & 0x02) ht16k33_show();
-    if (data & 0x04) ht16k33_brightness(data >> 4);
+    // karabas.ini [matrix] brightness, when set, wins over the core's
+    if ((data & 0x04) && !mx_brightness) ht16k33_brightness(data >> 4);
     if ((data & 0x08) && matrix_mode == MATRIX_MODE_DRAW) {
       matrix_mode = MATRIX_MODE_AUDIO;
       ht16k33_clear();
