@@ -2,6 +2,7 @@
 #include "at_args.h"
 #include "file_name.h"
 #include "at_cmd.h"
+#include "ds3231.h"
 #include "periph/at_control.h"
 #include "periph/serial_bridge.h"
 #include "apps/app_core.h"
@@ -224,6 +225,33 @@ static void print_item(uint8_t i) {
   serial_host_print("\r\n");
 }
 
+// i2ccut: a test of the I2C bus recovery: a read of the RTC cut in the middle, as a reset of the
+// MCU cuts it; the DS3231 holds SDA low then, until the next transfer of APP (the RTC poll, 500 ms)
+// recovers the bus (the log, AT+KARABAS=state). i2ccut:reboot: the reboot follows at once, with
+// the bus held, so the bus clear at the start is seen (AT+KARABAS=state: start=)
+static void at_i2ccut(bool reboot) {
+  if (!rtc_has_clock()) { reply(false); return; }
+  if (reboot) {
+    bk_flush();
+    core_eeprom_flush();
+    sd1_sync_before_reboot();
+  }
+  i2c_bus_lock();
+  bool held = ds3231_cut_read();
+  bool sda, scl;
+  i2c_dev_lines(&sda, &scl);
+  char line[64];
+  snprintf(line, sizeof(line), "+KARABAS:i2ccut;held=%u;sda=%u;scl=%u\r\n", held ? 1 : 0, sda ? 1 : 0, scl ? 1 : 0);
+  serial_host_print(line);
+  reply(true);
+  if (reboot) {
+    serial_host_flush();
+    ms_delay(100);
+    chip_reboot(); // the I2C lock stays held: nothing touches the bus before the reset
+  }
+  i2c_bus_unlock();
+}
+
 static void redraw() {
   if (is_osd) osd_handle(true);
 }
@@ -239,6 +267,24 @@ static void at_state() {
   snprintf(line, sizeof(line), "+KARABAS:osd;%u;%s;%u\r\n", is_osd ? 1 : 0,
            osd_state < sizeof(screens) / sizeof(screens[0]) ? screens[osd_state] : "?",
            app_core_in_browser() ? 1 : 0);
+  serial_host_print(line);
+  // the I2C bus: the devices found at the start, the lines now, the MATRIX frames, the counters
+  i2c_dev_stats_t i2c;
+  i2c_dev_get_stats(&i2c);
+  bool sda, scl;
+  i2c_bus_lock();
+  i2c_dev_lines(&sda, &scl);
+  i2c_bus_unlock();
+  // start: '-' the bus was free, else the clocks that freed it, 'stuck' not freed
+  char start[8];
+  if (!i2c.at_start) strcpy(start, "-");
+  else if (i2c.at_start_clocks < 0) strcpy(start, "stuck");
+  else snprintf(start, sizeof(start), "%d", i2c.at_start_clocks);
+  snprintf(line, sizeof(line), "+KARABAS:i2c;matrix=%u;rtc=%u;eeprom=%u;sda=%u;scl=%u;frames=%lu;errors=%lu;timeouts=%lu;"
+           "resets=%lu;stuck=%lu;start=%s\r\n", matrix_present() ? 1 : 0, rtc_has_clock() ? 1 : 0,
+           rtc_has_eeprom() ? 1 : 0, sda ? 1 : 0, scl ? 1 : 0, (unsigned long) periph_matrix_frames(),
+           (unsigned long) i2c.errors, (unsigned long) i2c.timeouts, (unsigned long) i2c.recoveries,
+           (unsigned long) i2c.stuck, start);
   serial_host_print(line);
   for (uint8_t i = 0; i < core.osd_len; i++) {
     if (core_osd_is_file(i)) print_item(i);
@@ -340,6 +386,7 @@ bool at_control_command(const char *arg) {
     reply(true);
   }
   else if ((v = after(arg, "usbhub:"))) reply(at_usbhub(v));
+  else if (strcasecmp(arg, "i2ccut") == 0 || strcasecmp(arg, "i2ccut:reboot") == 0) at_i2ccut(arg[6] == ':');
   else if ((v = after(arg, "debug:"))) {
     bool ok = strcmp(v, "0") == 0 || strcmp(v, "1") == 0;
     if (ok) {

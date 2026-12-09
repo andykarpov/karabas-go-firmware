@@ -4,18 +4,23 @@
 #include <malloc.h>
 #include "hardware/watchdog.h"
 #include "pico/bootrom.h"
+#include "periph/i2c_bus.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+// The I2C lock first: the other tasks run on for the 10 ms of watchdog_reboot(), and a transfer
+// cut by the reset leaves its device holding the bus (i2c_bus_quiesce())
 static inline void chip_reboot(void) {
+  i2c_bus_quiesce();
   watchdog_reboot(0, 0, 10);
   while (1) continue;
 }
 
 // into the USB bootloader (BOOTSEL)
 static inline void chip_reboot_bootsel(void) {
+  i2c_bus_quiesce();
   reset_usb_boot(0, 0);
   while (1) continue;
 }

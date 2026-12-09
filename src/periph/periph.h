@@ -9,6 +9,8 @@ extern "C" {
 // I2C), created only for the devices that were found.
 
 void periph_task_start();  // start the MATRIX / OLED tasks (after matrix/oled are set up)
+// the frames of the MATRIX task so far (0 while it does not run): DIAG, AT+KARABAS=state
+uint32_t periph_matrix_frames(void);
 
 #ifdef __cplusplus
 }

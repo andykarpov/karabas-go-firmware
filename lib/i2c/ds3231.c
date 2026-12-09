@@ -11,6 +11,10 @@ bool ds3231_present(void) {
   return i2c_dev_probe(DS3231_ADDR);
 }
 
+bool ds3231_cut_read(void) {
+  return i2c_dev_cut_read(DS3231_ADDR, DS3231_REG_TIME);
+}
+
 bool ds3231_lost_power(void) {
   uint8_t status;
   return i2c_dev_read_reg(DS3231_ADDR, DS3231_REG_STATUS, &status, 1) && (status & DS3231_OSF);
