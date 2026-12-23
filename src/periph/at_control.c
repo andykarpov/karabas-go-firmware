@@ -286,12 +286,14 @@ static void at_state() {
            (unsigned long) i2c.errors, (unsigned long) i2c.timeouts, (unsigned long) i2c.recoveries,
            (unsigned long) i2c.stuck, start);
   serial_host_print(line);
-  // the second SD card, once it was read: the blocks and what became of those with a wrong CRC16
-  uint32_t blocks, crc, lost, odd;
-  sd2_crc_stats(&blocks, &crc, &lost, &odd);
-  if (blocks) {
-    snprintf(line, sizeof(line), "+KARABAS:sd2;blocks=%lu;crc=%lu;lost=%lu;odd=%lu\r\n", (unsigned long) blocks,
-             (unsigned long) crc, (unsigned long) lost, (unsigned long) odd);
+  // the second SD card, once it was used: the blocks and what became of those with a wrong CRC
+  sd_crc_stats_t sd;
+  bool on = sd2_crc_stats(&sd);
+  if (sd.blocks || sd.written) {
+    snprintf(line, sizeof(line), "+KARABAS:sd2;blocks=%lu;crc=%lu;lost=%lu;odd=%lu;written=%lu;wcrc=%lu;wlost=%lu;"
+             "cmd=%lu;check=%u\r\n", (unsigned long) sd.blocks, (unsigned long) sd.errors, (unsigned long) sd.lost,
+             (unsigned long) sd.odd, (unsigned long) sd.written, (unsigned long) sd.wr_errors,
+             (unsigned long) sd.wr_lost, (unsigned long) sd.cmd_errors, on ? 1 : 0);
     serial_host_print(line);
   }
   for (uint8_t i = 0; i < core.osd_len; i++) {

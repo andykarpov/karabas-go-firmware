@@ -14,16 +14,19 @@
 #define CMD25 25
 #define CMD55 55
 #define CMD58 58
+#define CMD59 59
 #define ACMD41 41
 
 #define R1_READY 0x00
 #define R1_IDLE 0x01
 #define R1_ILLEGAL_COMMAND 0x04
+#define R1_CRC_ERROR 0x08
 #define TOKEN_START 0xFE        // a sector of a read, of a single write
 #define TOKEN_WRITE_MULTI 0xFC
 #define TOKEN_STOP 0xFD
 #define DATA_RES_MASK 0x1F
 #define DATA_RES_ACCEPTED 0x05
+#define DATA_RES_CRC_ERROR 0x0B
 
 #define INIT_MS 2000
 #define CMD_MS 300
@@ -72,16 +75,27 @@ static bool wait_ready(sd_card_t *c, uint32_t ms) {
   return true;
 }
 
-// the selected card: a command and its R1
-static uint8_t command(sd_card_t *c, uint8_t cmd, uint32_t arg) {
+// the selected card: a command and its R1 (spoil: bits of the CRC7 to turn over)
+static uint8_t command_once(sd_card_t *c, uint8_t cmd, uint32_t arg, uint8_t spoil) {
   if (cmd != CMD0 && cmd != CMD12 && !wait_ready(c, CMD_MS)) return 0xFF;
-  uint8_t buf[6] = { 0x40 | cmd, arg >> 24, arg >> 16, arg >> 8, arg, cmd == CMD0 ? 0x95 : 0x87 };
+  uint8_t buf[6] = { 0x40 | cmd, arg >> 24, arg >> 16, arg >> 8, arg, 0 };
+  buf[5] = kg_sd_crc7(buf, 5) ^ spoil;
   send(c, buf, sizeof(buf));
   recv1(c); // the first fill byte (also the stuff byte after CMD12)
   uint8_t r1, n = 0;
   do {
     r1 = recv1(c);
   } while ((r1 & 0x80) && ++n < 10);
+  return r1;
+}
+
+static uint8_t command(sd_card_t *c, uint8_t cmd, uint32_t arg) {
+  uint8_t r1 = command_once(c, cmd, arg, 0);
+  // refused for its CRC7: the card did nothing
+  for (uint8_t i = 1; i < SD_CRC_TRIES && c->crc_on && !(r1 & 0x80) && (r1 & R1_CRC_ERROR); i++) {
+    c->crc.cmd_errors++;
+    r1 = command_once(c, cmd, arg, 0);
+  }
   return r1;
 }
 
@@ -105,10 +119,10 @@ static bool read_data(sd_card_t *c, uint8_t *dst, size_t n) {
   uint8_t crc[2];
   recv(c, crc, 2);
   if (!c->bus->check_crc) return true;
-  c->blocks++;
+  c->crc.blocks++;
   c->crc_got = kg_crc16_update(0, dst, n);
   if (c->crc_got == ((crc[0] << 8) | crc[1])) return true;
-  c->crc_errors++;
+  c->crc.errors++;
   return error(c, SD_ERR_READ_CRC, crc[0]);
 }
 
@@ -117,16 +131,26 @@ static bool read_data(sd_card_t *c, uint8_t *dst, size_t n) {
 static bool same_again(sd_card_t *c, uint8_t try, uint16_t *before) {
   bool same = try && c->crc_got == *before;
   *before = c->crc_got;
-  if (same) c->crc_odd++;
+  if (same) c->crc.odd++;
   return same;
 }
 
 static bool write_data(sd_card_t *c, uint8_t token, const uint8_t *src) {
-  static const uint8_t crc[2] = { 0xFF, 0xFF };
+  uint8_t crc[2] = { 0xFF, 0xFF };
+  if (c->crc_on) {
+    uint16_t sum = kg_crc16_update(0, src, 512);
+    crc[0] = sum >> 8;
+    crc[1] = (uint8_t) sum;
+    c->crc.written++;
+  }
   send1(c, token);
   send(c, src, 512);
   send(c, crc, 2);
   uint8_t res = recv1(c);
+  if (c->crc_on && (res & DATA_RES_MASK) == DATA_RES_CRC_ERROR) {
+    c->crc.wr_errors++;
+    return error(c, SD_ERR_WRITE_CRC, res);
+  }
   if ((res & DATA_RES_MASK) != DATA_RES_ACCEPTED) return error(c, SD_ERR_WRITE_DATA, res);
   return true;
 }
@@ -154,6 +178,7 @@ bool sd_card_begin(sd_card_t *c, const sd_spi_bus_t *bus, uint32_t hz) {
   c->bus = bus;
   c->type = SD_CARD_NONE;
   c->state = STATE_IDLE;
+  c->crc_on = false; // CMD0 turns it off in the card
   c->err = SD_ERR_NONE;
   c->err_data = 0;
   c->hz = hz;
@@ -203,6 +228,8 @@ bool sd_card_begin(sd_card_t *c, const sd_spi_bus_t *bus, uint32_t hz) {
     recv(c, ocr, 4);
     if ((ocr[0] & 0xC0) == 0xC0) type = SD_CARD_SDHC;
   }
+  // a card that does not know CMD59 works on without the check of the writes
+  if (bus->check_crc) c->crc_on = command(c, CMD59, 1) == R1_READY;
   stop(c);
   c->type = type;
   bus->clock(bus->ctx, hz);
@@ -266,7 +293,7 @@ bool sd_card_read(sd_card_t *c, uint32_t sector, uint8_t *dst, uint32_t count) {
       done++;          // it is in dst
       try = 0;
     } else if (++try == SD_CRC_TRIES) {
-      c->crc_lost++;
+      c->crc.lost++;
       return false;
     }
     sector += done;
@@ -276,8 +303,8 @@ bool sd_card_read(sd_card_t *c, uint32_t sector, uint8_t *dst, uint32_t count) {
   return true;
 }
 
-bool sd_card_write(sd_card_t *c, uint32_t sector, const uint8_t *src, uint32_t count) {
-  if (!c->type) return false;
+// done: the sectors written before a failure
+static bool write_run(sd_card_t *c, uint32_t sector, const uint8_t *src, uint32_t count, uint32_t *done) {
   uint8_t r1;
   if (count == 1 && !c->bus->dedicated) {
     if (!sd_card_sync(c)) return false;
@@ -316,11 +343,30 @@ bool sd_card_write(sd_card_t *c, uint32_t sector, const uint8_t *src, uint32_t c
     if (!write_data(c, TOKEN_WRITE_MULTI, src)) {
       uint8_t err = c->err, data = c->err_data;
       sd_card_sync(c);
+      *done = i;
       return error(c, err, data);
     }
   }
   c->cur_sector += count;
   return c->bus->dedicated ? true : sd_card_sync(c);
+}
+
+bool sd_card_write(sd_card_t *c, uint32_t sector, const uint8_t *src, uint32_t count) {
+  if (!c->type) return false;
+  uint8_t try = 0;
+  for (;;) {
+    uint32_t done = 0;
+    if (write_run(c, sector, src, count, &done)) return true;
+    if (c->err != SD_ERR_WRITE_CRC) return false;
+    if (done) try = 0; // another sector than the one before
+    if (++try == SD_CRC_TRIES) {
+      c->crc.wr_lost++;
+      return false;
+    }
+    sector += done;
+    src += 512 * done;
+    count -= done;
+  }
 }
 
 static bool read_register(sd_card_t *c, uint8_t cmd, uint8_t reg[16], sd_err_t err) {
@@ -335,7 +381,7 @@ static bool read_register(sd_card_t *c, uint8_t cmd, uint8_t reg[16], sd_err_t e
     if (c->err != SD_ERR_READ_CRC) return false;
     if (same_again(c, try, &before)) return true;
   }
-  c->crc_lost++;
+  c->crc.lost++;
   return false;
 }
 
@@ -357,6 +403,15 @@ uint32_t sd_card_sectors(sd_card_t *c) {
       error(c, SD_ERR_CSD, csd[0]);
       return 0;
   }
+}
+
+bool sd_card_checks_crc(sd_card_t *c) {
+  if (!c->type || !sd_card_sync(c)) return false;
+  start(c);
+  uint8_t r1 = command_once(c, CMD13, 0, 0x02);
+  recv1(c); // the second byte of R2
+  stop(c);
+  return !(r1 & 0x80) && (r1 & R1_CRC_ERROR);
 }
 
 bool sd_card_answers(const sd_spi_bus_t *bus) {

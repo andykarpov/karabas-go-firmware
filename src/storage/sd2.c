@@ -58,7 +58,8 @@ static bool write_once(uint32_t sector, const uint8_t *src, uint32_t count) {
 }
 
 // a failed transfer: logged, the card is set up again (begin() only reads its registers) and
-// the transfer is tried once more (a block with a wrong CRC16 was read again in sd_card already)
+// the transfer is tried once more (sd_card
+// itself repeats a block with a wrong CRC16)
 static bool recover(const char *op, uint32_t sector, uint32_t count) {
   d_printf("SD2: %s %lu+%lu failed, error 0x%02X data 0x%lX", op, (unsigned long) sector,
            (unsigned long) count, sd_card_error(&sd2), (unsigned long) sd_card_error_data(&sd2));
@@ -93,11 +94,9 @@ bool sd2_write(uint32_t sector, const uint8_t *src, uint32_t count) {
   return ok;
 }
 
-void sd2_crc_stats(uint32_t *blocks, uint32_t *errors, uint32_t *lost, uint32_t *odd) {
-  *blocks = sd2.blocks;
-  *errors = sd2.crc_errors;
-  *lost = sd2.crc_lost;
-  *odd = sd2.crc_odd;
+bool sd2_crc_stats(sd_crc_stats_t *s) {
+  *s = sd2.crc;
+  return sd2.crc_on;
 }
 
 void sd2_sync() {
@@ -127,7 +126,7 @@ static void print_error() {
 // Reads SD2_TEST_SECTORS in transfers of n sectors. A link frame after each one switches SPI0
 // back to the clock of the link. A failed read is counted, and the card is set up again.
 static bool read_pass(uint8_t *buf, uint8_t mhz, uint8_t n, uint32_t ref_crc, uint32_t *crc) {
-  uint32_t us = 0, errors = 0, crc_errors = sd2.crc_errors;
+  uint32_t us = 0, errors = 0, crc_errors = sd2.crc.errors;
   (*crc) = KG_CRC32_INIT;
   for (uint32_t s = 0; s < SD2_TEST_SECTORS; s += n) {
     hang_step(SD2_HANG_STEP);
@@ -143,7 +142,7 @@ static bool read_pass(uint8_t *buf, uint8_t mhz, uint8_t n, uint32_t ref_crc, ui
     link_poll_once();
   }
   (*crc) = kg_crc32_final((*crc));
-  crc_errors = sd2.crc_errors - crc_errors;
+  crc_errors = sd2.crc.errors - crc_errors;
   if (crc_errors) out_printf(" %lu blocks with a wrong CRC16 (read again)", (unsigned long) crc_errors);
   if (errors) { out_printf(" %lu errors", (unsigned long) errors); return false; }
   out_printf(" x%u %lu KB/s", n, (unsigned long) ((uint64_t) SD2_TEST_SECTORS * 512 * 1000000 / 1024 / us));
@@ -168,6 +167,8 @@ void sd2_test(sd2_out_t out) {
     uint32_t psn = ((uint32_t) cid[9] << 24) | ((uint32_t) cid[10] << 16) | ((uint32_t) cid[11] << 8) | cid[12];
     out_printf(", mid %02X oid %.2s pnm %.5s psn %08lX", cid[0], (const char *) cid + 1, (const char *) cid + 3, (unsigned long) psn);
   }
+  // it must refuse a command with a wrong CRC7 (nothing is written)
+  out_fn(sd_card_checks_crc(&sd2) ? ", checks the CRC of writes" : ", does NOT check the CRC of writes");
   out_fn("\r\n");
 
   // on the heap only for the test
