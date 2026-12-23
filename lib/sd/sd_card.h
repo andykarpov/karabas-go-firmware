@@ -23,6 +23,7 @@ typedef struct {
   void (*recv)(void *ctx, uint8_t *buf, size_t n); // sends 0xFF
   void *ctx;
   bool dedicated;                      // nothing else on the bus: transfers may stay open
+  bool check_crc;                      // compare the CRC16 the card sends after each block read
 } sd_spi_bus_t;
 
 typedef enum {
@@ -38,7 +39,7 @@ typedef enum {
   SD_ERR_CMD0, SD_ERR_CMD8, SD_ERR_ACMD41, SD_ERR_CMD58, SD_ERR_CMD9, SD_ERR_CMD10,
   SD_ERR_CMD12, SD_ERR_CMD13, SD_ERR_CMD17, SD_ERR_CMD18, SD_ERR_CMD24, SD_ERR_CMD25,
   SD_ERR_READ_TOKEN, SD_ERR_READ_TIMEOUT, SD_ERR_WRITE_DATA, SD_ERR_WRITE_TIMEOUT,
-  SD_ERR_WRITE_STOP, SD_ERR_CSD,
+  SD_ERR_WRITE_STOP, SD_ERR_CSD, SD_ERR_READ_CRC,
 } sd_err_t;
 
 typedef struct {
@@ -49,7 +50,15 @@ typedef struct {
   uint8_t err;          // sd_err_t of the last failure
   uint8_t err_data;     // the R1 or token of it
   uint32_t hz;
+  // check_crc. The counters are since the start (sd_card_begin keeps them): blocks read, blocks
+  // whose CRC16 was wrong (each is read again), blocks given up after SD_CRC_TRIES, and blocks
+  // taken with a wrong CRC16 because two readings in a row gave the same data (a card that does
+  // not send a true one).
+  uint16_t crc_got;     // of the last block, as computed here
+  uint32_t blocks, crc_errors, crc_lost, crc_odd;
 } sd_card_t;
+
+#define SD_CRC_TRIES 4  // readings of one block
 
 // the card started at 400 kHz, then run at hz
 bool sd_card_begin(sd_card_t *card, const sd_spi_bus_t *bus, uint32_t hz);

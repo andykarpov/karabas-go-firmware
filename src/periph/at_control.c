@@ -286,6 +286,14 @@ static void at_state() {
            (unsigned long) i2c.errors, (unsigned long) i2c.timeouts, (unsigned long) i2c.recoveries,
            (unsigned long) i2c.stuck, start);
   serial_host_print(line);
+  // the second SD card, once it was read: the blocks and what became of those with a wrong CRC16
+  uint32_t blocks, crc, lost, odd;
+  sd2_crc_stats(&blocks, &crc, &lost, &odd);
+  if (blocks) {
+    snprintf(line, sizeof(line), "+KARABAS:sd2;blocks=%lu;crc=%lu;lost=%lu;odd=%lu\r\n", (unsigned long) blocks,
+             (unsigned long) crc, (unsigned long) lost, (unsigned long) odd);
+    serial_host_print(line);
+  }
   for (uint8_t i = 0; i < core.osd_len; i++) {
     if (core_osd_is_file(i)) print_item(i);
   }

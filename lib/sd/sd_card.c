@@ -1,4 +1,5 @@
 #include "sd_card.h"
+#include "crc16.h"
 #include "pico/time.h"
 
 #define CMD0 0
@@ -103,7 +104,21 @@ static bool read_data(sd_card_t *c, uint8_t *dst, size_t n) {
   recv(c, dst, n);
   uint8_t crc[2];
   recv(c, crc, 2);
-  return true;
+  if (!c->bus->check_crc) return true;
+  c->blocks++;
+  c->crc_got = kg_crc16_update(0, dst, n);
+  if (c->crc_got == ((crc[0] << 8) | crc[1])) return true;
+  c->crc_errors++;
+  return error(c, SD_ERR_READ_CRC, crc[0]);
+}
+
+// a block with a wrong CRC16 was read: true when this reading gave the data of the one before
+// (try 0: there is none), so it is the CRC16 that is wrong
+static bool same_again(sd_card_t *c, uint8_t try, uint16_t *before) {
+  bool same = try && c->crc_got == *before;
+  *before = c->crc_got;
+  if (same) c->crc_odd++;
+  return same;
 }
 
 static bool write_data(sd_card_t *c, uint8_t token, const uint8_t *src) {
@@ -199,8 +214,8 @@ fail:
   return false;
 }
 
-bool sd_card_read(sd_card_t *c, uint32_t sector, uint8_t *dst, uint32_t count) {
-  if (!c->type) return false;
+// done: the sectors read before a failure
+static bool read_run(sd_card_t *c, uint32_t sector, uint8_t *dst, uint32_t count, uint32_t *done) {
   uint8_t r1;
   if (count == 1 && !c->bus->dedicated) {
     if (!sd_card_sync(c)) return false;
@@ -230,11 +245,35 @@ bool sd_card_read(sd_card_t *c, uint32_t sector, uint8_t *dst, uint32_t count) {
       // the transfer is broken: end it
       uint8_t err = c->err, data = c->err_data;
       sd_card_sync(c);
+      *done = i;
       return error(c, err, data);
     }
   }
   c->cur_sector += count;
   return c->bus->dedicated ? true : sd_card_sync(c);
+}
+
+bool sd_card_read(sd_card_t *c, uint32_t sector, uint8_t *dst, uint32_t count) {
+  if (!c->type) return false;
+  uint8_t try = 0;
+  uint16_t before = 0;
+  while (count) {
+    uint32_t done = 0;
+    if (read_run(c, sector, dst, count, &done)) return true;
+    if (c->err != SD_ERR_READ_CRC) return false;
+    if (done) try = 0; // another sector than the one before
+    if (same_again(c, try, &before)) {
+      done++;          // it is in dst
+      try = 0;
+    } else if (++try == SD_CRC_TRIES) {
+      c->crc_lost++;
+      return false;
+    }
+    sector += done;
+    dst += 512 * done;
+    count -= done;
+  }
+  return true;
 }
 
 bool sd_card_write(sd_card_t *c, uint32_t sector, const uint8_t *src, uint32_t count) {
@@ -286,11 +325,18 @@ bool sd_card_write(sd_card_t *c, uint32_t sector, const uint8_t *src, uint32_t c
 
 static bool read_register(sd_card_t *c, uint8_t cmd, uint8_t reg[16], sd_err_t err) {
   if (!c->type || !sd_card_sync(c)) return false;
-  start(c);
-  uint8_t r1 = command(c, cmd, 0);
-  bool ok = r1 ? error(c, err, r1) : read_data(c, reg, 16);
-  stop(c);
-  return ok;
+  uint16_t before = 0;
+  for (uint8_t try = 0; try < SD_CRC_TRIES; try++) {
+    start(c);
+    uint8_t r1 = command(c, cmd, 0);
+    bool ok = r1 ? error(c, err, r1) : read_data(c, reg, 16);
+    stop(c);
+    if (ok) return true;
+    if (c->err != SD_ERR_READ_CRC) return false;
+    if (same_again(c, try, &before)) return true;
+  }
+  c->crc_lost++;
+  return false;
 }
 
 uint32_t sd_card_sectors(sd_card_t *c) {
