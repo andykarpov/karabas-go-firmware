@@ -23,6 +23,8 @@ typedef struct {
   void (*recv)(void *ctx, uint8_t *buf, size_t n); // sends 0xFF
   void *ctx;
   bool dedicated;                      // nothing else on the bus: transfers may stay open
+  bool check_crc;                      // the CRCs of both sides: reads compared here, writes and
+                                       // commands by the card (CMD59)
 } sd_spi_bus_t;
 
 typedef enum {
@@ -38,8 +40,21 @@ typedef enum {
   SD_ERR_CMD0, SD_ERR_CMD8, SD_ERR_ACMD41, SD_ERR_CMD58, SD_ERR_CMD9, SD_ERR_CMD10,
   SD_ERR_CMD12, SD_ERR_CMD13, SD_ERR_CMD17, SD_ERR_CMD18, SD_ERR_CMD24, SD_ERR_CMD25,
   SD_ERR_READ_TOKEN, SD_ERR_READ_TIMEOUT, SD_ERR_WRITE_DATA, SD_ERR_WRITE_TIMEOUT,
-  SD_ERR_WRITE_STOP, SD_ERR_CSD,
+  SD_ERR_WRITE_STOP, SD_ERR_CSD, SD_ERR_READ_CRC, SD_ERR_WRITE_CRC,
 } sd_err_t;
+
+// check_crc: the counters since the start (sd_card_begin keeps them)
+typedef struct {
+  uint32_t blocks;      // read, every try
+  uint32_t errors;      // came with a wrong CRC16 (each is read again)
+  uint32_t lost;        // given up after SD_CRC_TRIES
+  uint32_t odd;         // taken with a wrong CRC16: two readings in a row gave the same data (a
+                        // card that does not send a true one)
+  uint32_t written;     // sent to the card, every try
+  uint32_t wr_errors;   // refused by the card for the CRC16 (each is sent again)
+  uint32_t wr_lost;     // given up after SD_CRC_TRIES
+  uint32_t cmd_errors;  // commands refused for the CRC7 (sent again)
+} sd_crc_stats_t;
 
 typedef struct {
   const sd_spi_bus_t *bus;
@@ -49,7 +64,12 @@ typedef struct {
   uint8_t err;          // sd_err_t of the last failure
   uint8_t err_data;     // the R1 or token of it
   uint32_t hz;
+  bool crc_on;          // the card took CMD59: it checks commands and writes
+  uint16_t crc_got;     // of the last block read, as computed here
+  sd_crc_stats_t crc;
 } sd_card_t;
+
+#define SD_CRC_TRIES 4  // of one block or command
 
 // the card started at 400 kHz, then run at hz
 bool sd_card_begin(sd_card_t *card, const sd_spi_bus_t *bus, uint32_t hz);
@@ -62,6 +82,8 @@ bool sd_card_write(sd_card_t *card, uint32_t sector, const uint8_t *src, uint32_
 bool sd_card_sync(sd_card_t *card);
 // the capacity in sectors, 0 on an error
 uint32_t sd_card_sectors(sd_card_t *card);
+// does the card refuse a command with a wrong CRC7 (a CMD13, nothing is written)?
+bool sd_card_checks_crc(sd_card_t *card);
 bool sd_card_cid(sd_card_t *card, uint8_t cid[16]);
 static inline uint8_t sd_card_error(const sd_card_t *card) { return card->err; }
 static inline uint8_t sd_card_error_data(const sd_card_t *card) { return card->err_data; }

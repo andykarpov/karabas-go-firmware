@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "sd_card.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -21,6 +22,9 @@ bool sd2_write_once(uint32_t sector, const uint8_t *src, uint32_t count);
 bool sd2_read(uint32_t sector, uint8_t *dst, uint32_t count); // a failure: set up again, one more try
 bool sd2_write(uint32_t sector, const uint8_t *src, uint32_t count);
 void sd2_sync();
+// the counters of the CRC check since the start (AT+KARABAS=state); true: the card checks the
+// writes and the commands too
+bool sd2_crc_stats(sd_crc_stats_t *s);
 
 // AT+KARABAS=sd2test: card info, then reads at a few SPI clocks, with a link frame between the
 // blocks, so the clock changes as it does in use. Nothing is written. The report goes out
