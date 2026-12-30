@@ -35,6 +35,7 @@ loaded (since 2026-12).
   is closed. The levels are kept in the EEPROM of the board, 2 s after the last step.
 - Headphones plugged in mute the speakers.
 - The power button saves the levels and switches the notebook off.
+- The levels are in the last 256 bytes of the EEPROM (`0x7F00..0x7FFF`), kept for the firmware only: the cores have `0x0000..0x03FF` (banks 0..3).
 - The panel is lit only for a core that drives it (link v2 caps bit 12). The boot menu and the board
   test show their picture on HDMI for now.
 - Cores of the other boards are refused: a core must have a bitstream for the notebook in its `.kg`.

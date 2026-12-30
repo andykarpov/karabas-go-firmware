@@ -359,23 +359,23 @@ void rtc_set_eeprom_bank(uint8_t val) { eeprom_bank = val; }
 void rtc_set_rtc_type(uint8_t val) { rtc_type = val; }
 
 uint8_t rtc_get_eeprom_reg(uint8_t reg) {
-  if (has_eeprom && eeprom_bank < 4) {
+  if (has_eeprom && eeprom_bank < EEPROM24_CORE_BANKS) {
     i2c_bus_lock();
     uint8_t data = eeprom24_read((uint16_t) eeprom_bank * 256 + reg);
     i2c_bus_unlock();
     return data;
-  } else if (eeprom_bank >= 4 && eeprom_bank < 255) {
+  } else if (eeprom_bank >= EEPROM24_CORE_BANKS && eeprom_bank < 255) {
     return core_eeprom_get(reg);
   }
   return 0xFF;
 }
 
 void rtc_set_eeprom_reg(uint8_t reg, uint8_t val) {
-  if (has_eeprom && eeprom_bank < 4) {
+  if (has_eeprom && eeprom_bank < EEPROM24_CORE_BANKS) {
     i2c_bus_lock();
     eeprom24_write((uint16_t) eeprom_bank * 256 + reg, val);
     i2c_bus_unlock();
-  } else if (eeprom_bank >= 4 && eeprom_bank < 255) {
+  } else if (eeprom_bank >= EEPROM24_CORE_BANKS && eeprom_bank < 255) {
     core_eeprom_set(reg, val);
   }
   // 255 means no eeprom allowed

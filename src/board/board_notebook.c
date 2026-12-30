@@ -52,7 +52,10 @@
 #define POWER_APP_MS 5000   // APP did not take the power button: off without it
 #define POWER_DEAD_MS 2000  // still alive after PWR_KILL
 
-#define EEPROM_LEVELS 0x7FC0 // the last page, far from the banks of the cores (0x000..0x3FF)
+#define EEPROM_LEVELS (EEPROM24_FW_BASE + 0xC0) // 0x7FC0, the last page, in the area of the firmware
+_Static_assert(MAX_EEPROM_BANKS == EEPROM24_CORE_BANKS, "the EEPROM banks of the cores");
+_Static_assert(EEPROM_LEVELS >= EEPROM24_FW_BASE && EEPROM_LEVELS + NB_RECORD_SIZE <= EEPROM24_SIZE, "the levels are in the area of the firmware");
+_Static_assert(EEPROM24_CORE_SIZE <= EEPROM24_FW_BASE, "the cores do not reach the area of the firmware");
 
 static bool has_expander = false;
 static uint16_t out;              // the output latch; with the I2C lock
