@@ -127,8 +127,8 @@ read while INT is low.
 
 Caps (`STATUS` bytes 3..4): bit 0 IMG, 1 backup RAM, 2 write-protected images, 3 floppy drives
 (DSKCHG), 4 LOAD flow control (`LD_READY`), 5 RTC, 6 AUX, 7 FT812 video, 8 reload, 9 MIDI IN, 10 RPC,
-11 HDD.
-The firmware uses bits 1, 2, 4, 5 (`RTC SET` is sent only with it), 9, 10 and 11; the others are
+11 HDD, 12 panel (Karabas Notebook: the core sends LVDS from `INIT 0` to the next `INIT 1`).
+The firmware uses bits 1, 2, 4, 5 (`RTC SET` is sent only with it), 9, 10, 11 and 12 (without it the panel stays dark); the others are
 informational (AUX is served on IRQ bit 7 whatever the caps say). The ports mask says which PORT
 indexes the core has (bit n = port n); the firmware sends nothing to a port the core does not have.
 
@@ -306,7 +306,7 @@ Services (`src/fpga/rpc_server.c`; the plan of the menu: karabas-go-core-menu `d
 | 0 SYS | 0 | `INFO` | | firmware build (8), board, RPC version, services (2), USB drive mode (0 none, 1 SD, 2 SD2, 3 SD2 not found; an older firmware sends 12 bytes), flags (bit 0: the firmware runs from the slots of a bootloader of its layout, `lib/common/fw_slots.h`, and the flash has room for slot B: `UPDATE` `FW_BEGIN` / `FW_APPLY` work; bit 1: the firmware takes the images of layout 2 (all in 2 MB): v26120501 sets bit 0 without it and refuses them, args (2), so the menu tells to update it once through BOOTSEL; an older firmware sends 13 bytes) |
 | | 1 | `TIME_GET` | | year (2), month, day, hour, minute, second, weekday |
 | | 2 | `TIME_SET` | as `TIME_GET` | |
-| | 3 | `I2C_SCAN` | | 16 bytes: bit a % 8 of byte a / 8 = the device at address a answers (0x08..0x77; the board test core: RTC 68, EEPROM 50, LED matrix 70 / 71, the I/O extender of the Go 41) |
+| | 3 | `I2C_SCAN` | | 16 bytes: bit a % 8 of byte a / 8 = the device at address a answers (0x08..0x77; the board test core: RTC 68, EEPROM 50, LED matrix 70 / 71, the I/O extender of the Go 41; the Notebook: 20, 40, 58, 60, 61) |
 | | 4 | `LED` | mask, on | | the on-board LED n + 1 is held at bit n of on while bit n of mask is set (the board test core); mask 0 gives them back to the firmware, as does the start of the next core |
 | | 5 | `SD_INFO` | | the SD card of the MCU (SD1, the board test core; read only): mounted (0 / 1), card type (0 none, 1 SDSC, 2 SDHC / SDXC), sectors (4), FatFs type (0 none, 1 FAT12, 2 FAT16, 3 FAT32, 4 exFAT), total KB (4), free KB (4: FFFFFFFF unknown), the volume label (UTF-8, "" none); type and sectors also when the mount failed. The free space is the count of FSInfo / FatFs (exFAT: its bitmap), never a scan of the FAT (seconds on a big card, APP held): without a count it is unknown. Busy (6) in the USB drive mode |
 | 1 CFG | 0 | `GET` | file, (section, key)… | per pair: 1 and the value, or 0 and "" (not in the file); one read of the file |

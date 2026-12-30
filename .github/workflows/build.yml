@@ -52,7 +52,7 @@ jobs:
       - run: ninja -C build-test
       - run: ctest --test-dir build-test --output-on-failure
 
-  # All three boards in one build tree: the pico-sdk, FreeRTOS, pioasm and picotool are fetched
+  # All the boards in one build tree: the pico-sdk, FreeRTOS, pioasm and picotool are fetched
   # and built once. The toolchain is the one the firmware is checked with (its newlib has the
   # dynamic reent and retargetable locks, src/platform/newlib.c).
   firmware:
@@ -108,6 +108,7 @@ jobs:
           cp artifacts/firmware/karabas_go.uf2 dist/karabas-go-firmware.uf2
           cp artifacts/firmware/karabas_mini.uf2 dist/karabas-mini-firmware.uf2
           cp artifacts/firmware/karabas_minig.uf2 dist/karabas-minig-firmware.uf2
+          cp artifacts/firmware/karabas_notebook.uf2 dist/karabas-notebook-firmware.uf2
           cp artifacts/firmware/karabas_*.kgfw dist/
       - name: Create release
         env:
@@ -156,8 +157,9 @@ jobs:
           cp dist/karabas-go-firmware.uf2 $go/firmware/karabas_go.uf2
           cp dist/karabas-mini-firmware.uf2 $go/firmware/karabas_mini.uf2
           cp dist/karabas-minig-firmware.uf2 $go/firmware/karabas_minig.uf2
+          cp dist/karabas-notebook-firmware.uf2 $go/firmware/karabas_notebook.uf2
           # the images of the boot menu's update (the mirror of karabas.uk takes them from here)
-          cp dist/karabas_go.kgfw dist/karabas_mini.kgfw dist/karabas_minig.kgfw $go/firmware/
+          cp dist/karabas_go.kgfw dist/karabas_mini.kgfw dist/karabas_minig.kgfw dist/karabas_notebook.kgfw $go/firmware/
           # no karabas.ini or pad drivers next to the firmware: the firmware has the defaults
           # and maps most pads itself (README.md, docs/usb_gamepads.md)
           git -C $go rm -rq --ignore-unmatch cores/karabas.ini firmware/karabas.ini firmware/drivers

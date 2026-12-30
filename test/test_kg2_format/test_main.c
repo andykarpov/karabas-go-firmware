@@ -9,6 +9,7 @@
 #define GO 1
 #define MINI 2
 #define MINIG 3
+#define NOTEBOOK 4
 
 static uint8_t *file;
 static size_t file_len;
@@ -76,6 +77,32 @@ static void test_layout_boards() {
   // a file cut short
   TEST_ASSERT_FALSE(kg2_layout_parse(&hdr, file + hdr.header_size, file_len - hdr.header_size, file_len - 1,
                                      KG2_BOARD_BIT(MINIG), &l));
+}
+
+// the Notebook: a core of the Mini G alone is refused (its CF pins are the LVDS panel and the HyperRAM there), and
+// a bitstream of the Notebook in the file changes nothing for the other boards
+static void test_layout_notebook() {
+  size_t tab = hdr.header_size, tab_len = file_len - tab;
+  kg2_layout_t l, go = layout(GO), minig = layout(MINIG);
+  TEST_ASSERT_FALSE(kg2_layout_parse(&hdr, file + tab, tab_len, file_len, KG2_BOARD_BIT(NOTEBOOK), &l));
+  // the sections of go given to the Notebook too
+  uint8_t *f = malloc(file_len);
+  memcpy(f, file, file_len);
+  kg2_header_t h = hdr;
+  h.boards |= KG2_BOARD_BIT(NOTEBOOK);
+  for (int i = 0; i < hdr.count; i++) {
+    uint8_t *e = f + tab + i * KG2_ENTRY_SIZE;
+    if (e[2] & KG2_BOARD_BIT(GO)) e[2] |= KG2_BOARD_BIT(NOTEBOOK);
+  }
+  TEST_ASSERT_TRUE(kg2_layout_parse(&h, f + tab, tab_len, file_len, KG2_BOARD_BIT(NOTEBOOK), &l));
+  TEST_ASSERT_EQUAL(go.sec[KG2_SEC_BITSTREAM].offset, l.sec[KG2_SEC_BITSTREAM].offset);
+  TEST_ASSERT_FALSE(l.sec[KG2_SEC_BITSTREAM_LINK2].present);
+  TEST_ASSERT_TRUE(kg2_layout_parse(&h, f + tab, tab_len, file_len, KG2_BOARD_BIT(MINIG), &l));
+  for (int t = 0; t < KG2_SEC_COUNT; t++) {
+    TEST_ASSERT_EQUAL(minig.sec[t].present, l.sec[t].present);
+    TEST_ASSERT_EQUAL(minig.sec[t].offset, l.sec[t].offset);
+  }
+  free(f);
 }
 
 static void test_core() {
@@ -291,6 +318,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_header);
   RUN_TEST(test_layout_boards);
+  RUN_TEST(test_layout_notebook);
   RUN_TEST(test_core);
   RUN_TEST(test_strings);
   RUN_TEST(test_loader);

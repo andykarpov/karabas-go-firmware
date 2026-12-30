@@ -286,6 +286,7 @@ static void at_state() {
            (unsigned long) i2c.errors, (unsigned long) i2c.timeouts, (unsigned long) i2c.recoveries,
            (unsigned long) i2c.stuck, start);
   serial_host_print(line);
+  if (board_state_line(line, sizeof(line))) serial_host_print(line);
   // the second SD card, once it was used: the blocks and what became of those with a wrong CRC
   sd_crc_stats_t sd;
   bool on = sd2_crc_stats(&sd);

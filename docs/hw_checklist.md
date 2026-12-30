@@ -99,6 +99,18 @@ Set `debug=1` in `karabas.ini` and keep a terminal on the USB serial port: most 
 - [ ] LED matrix: `core` (the boot scroll, core meters), `scroll`, `effect` (clock, drive with the image slots), `image`, `blank`; `[matrix]` brightness and the clock / meter look; the icon in BOOTSEL and MSC; the progress bar while a core loads.
 - [ ] OLED.
 
+## Karabas Notebook
+
+Nothing here was run yet. In this order, the panel cable not connected before the last item.
+
+- [ ] First start from a bench supply with a current limit, without the battery: the supplies, then `AT+KARABAS=version` says board 4.
+- [ ] `AT+KARABAS=state`: `expander=1`, `battery=1`; `in` changes with each side button, the headphones and the adapter.
+- [ ] A `.kg` without the notebook board is refused; the boot menu and the board test show their picture on HDMI, with sound and in DVI only mode (the pairs are inverted in the core).
+- [ ] Volume and brightness: steps, the repeat of a held button, the popup, the levels after a restart.
+- [ ] Headphones in: the speakers go silent, the volume is that of the headphones; out: back.
+- [ ] The power button: a short press switches off, in the menu, in a core, while a core loads, in USB drive mode; the notebook starts again with the same button.
+- [ ] The backlight without the panel: J22 has no voltage (no core has caps bit 12 yet).
+
 ## Diagnostics
 
 - [ ] About shows the FPGA build and the firmware build; `AT+KARABAS=version`.

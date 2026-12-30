@@ -23,6 +23,7 @@ typedef enum {
   LINK_CAP_IMG_WP,   // the core knows write protected images
   LINK_CAP_RPC,      // v2 target 08: the core calls the firmware (a core with a CPU, the boot menu)
   LINK_CAP_HDD,      // v2 target 09: the IDE drive of the MiST scheme (the firmware runs the ATA commands)
+  LINK_CAP_PANEL,    // the core drives the LVDS panel of the Notebook, from INIT 0 to INIT 1
 } link_cap_t;
 
 bool link_has(link_cap_t cap);

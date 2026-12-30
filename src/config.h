@@ -3,10 +3,11 @@
 #define HW_ID_GO 1
 #define HW_ID_MINI 2
 #define HW_ID_MINIG 3
+#define HW_ID_NOTEBOOK 4 // karabas-notebook-pcb: the Mini G pins of the RP2040 and more devices on I2C
 
-// HW_ID is set per board env in platformio.ini (pio run -e go|mini|minig)
+// HW_ID is set per board target in CMakeLists.txt
 #ifndef HW_ID
-#error "HW_ID is not defined, build with pio run -e go|mini|minig"
+#error "HW_ID is not defined, build a target of CMakeLists.txt"
 #endif
 
 #ifndef ENABLE_MSC
@@ -107,7 +108,7 @@
 #define PIN_LED1 7
 #define PIN_LED2 5
 
-#elif HW_ID==HW_ID_MINIG
+#elif HW_ID==HW_ID_MINIG || HW_ID==HW_ID_NOTEBOOK
 
 #define HOST_PIN_DP   24
 
