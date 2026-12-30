@@ -346,6 +346,11 @@ static void configure(const char* filename, bool clear_sram) {
   if (!load_fault_reload) load_fault_reloads = 0;
   load_fault_reload = false;
   (void) link_load_lost(); // only the drops of this load count
+  if (board_panel_is_on()) { // the Notebook: the backlight, the picture, then the supply go off
+    board_panel_dark();
+    link_sys_init(true);
+    board_panel_off();
+  }
   link_core_unload();
   hang_step(0x85);
   ft_vga(false); // FT off
@@ -396,6 +401,7 @@ static void configure(const char* filename, bool clear_sram) {
     link_hid_queue(LINK_EV_KBD, i, 0);
   }
   hang_step(0xa7);
+  if (link_has(LINK_CAP_PANEL)) board_panel_on(); // the core sends the picture from INIT 0 on
   link_sys_init(false);
   is_flashboot = false;
   load_fault_seen = link_load_lost();

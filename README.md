@@ -22,10 +22,23 @@ Map USB gamepad in the OSD of a core, Setup > Gamepad in the boot menu), see
 | Karabas Go | `firmware/karabas_go.uf2` | `karabas-go-firmware.uf2` |
 | Karabas Mini (rev.C .. F3) | `firmware/karabas_mini.uf2` | `karabas-mini-firmware.uf2` |
 | Karabas Mini G (rev.G / G2) | `firmware/karabas_minig.uf2` | `karabas-minig-firmware.uf2` |
+| Karabas Notebook | `firmware/karabas_notebook.uf2` | `karabas-notebook-firmware.uf2` |
 
 The cores are `.kg` files, one per core for all the boards (`cores/` of karabas-go), on MCU link
 v2. The older per-board files `.kg1` / `.kg2` / `.kg3` and the cores of link v1 are no longer
 loaded (since 2026-12).
+
+## Karabas Notebook
+
+- The side buttons set the volume (0..16, separate for the speakers and the headphones) and the
+  brightness (1..10, never dark). A held button repeats. The level is shown in a popup while the OSD
+  is closed. The levels are kept in the EEPROM of the board, 2 s after the last step.
+- Headphones plugged in mute the speakers.
+- The power button saves the levels and switches the notebook off.
+- The panel is lit only for a core that drives it (link v2 caps bit 12). The boot menu and the board
+  test show their picture on HDMI for now.
+- Cores of the other boards are refused: a core must have a bitstream for the notebook in its `.kg`.
+- Not checked on hardware yet.
 
 ## Features
 
@@ -244,7 +257,7 @@ bytes are dropped (they no longer go to the UART of the core):
 | Command | Action |
 | --- | --- |
 | `AT+KARABAS=list` | list the cores on the SD card with their builds |
-| `AT+KARABAS=version` | `+KARABAS:<firmware>;<board>;<core id>;<core build>`: the firmware build, the board (1 Go, 2 Mini, 3 Mini G) and the running core |
+| `AT+KARABAS=version` | `+KARABAS:<firmware>;<board>;<core id>;<core build>`: the firmware build, the board (1 Go, 2 Mini, 3 Mini G, 4 Notebook) and the running core |
 | `AT+KARABAS=boot` | restart into BOOTSEL mode, to update the firmware |
 | `AT+KARABAS=msc` | restart with the SD card as a USB drive |
 | `AT+KARABAS=msc2` | restart with the second SD card (the slot of the FPGA) as a USB drive |
@@ -258,7 +271,7 @@ bytes are dropped (they no longer go to the UART of the core):
 | `AT+KARABAS=mouse:<dx>,<dy>[,<buttons>[,<wheel>]]` | move as a USB mouse would (each axis up to 4000); buttons: bit 0 left, 1 right, 2 middle, left out or empty: the ones held stay |
 | `AT+KARABAS=click[:left\|right\|middle]` | a mouse click (left by default) |
 | `AT+KARABAS=pad:<port>:<buttons> ...` / `padhold:<port>:<buttons>` | press and release pad buttons on USB joystick port 0 or 1, e.g. `pad:0:up up+a` / keep them down until `release` or the next `pad`. Buttons: up down left right start a b c x y z mode |
-| `AT+KARABAS=state` | `+KARABAS:core;<file>;<id>;<name>;<build>;<boot, osd, fileloader or hidden>`, `+KARABAS:osd;<open>;<screen>;<file browser open>` (screen `core_browser`: the boot core), `+KARABAS:i2c;matrix=;rtc=;eeprom=;sda=;scl=;frames=;errors=;timeouts=;resets=;stuck=;start=` (the I2C devices found at the start, the lines now, the frames of the matrix task, the failed transfers and bus resets; `start`: `-` the bus was free at the start, else the clocks that freed it, `stuck`), once the second SD card was used `+KARABAS:sd2;blocks=;crc=;lost=;odd=;written=;wcrc=;wlost=;cmd=;check=` (blocks read, those that came with a wrong CRC16 and were read again, given up after 4 readings, taken because two readings were the same; blocks written, refused by the card for the CRC16 and sent again, given up; commands refused and sent again; `check=1`: the card checks writes and commands), then an `item` line per file item |
+| `AT+KARABAS=state` | `+KARABAS:core;<file>;<id>;<name>;<build>;<boot, osd, fileloader or hidden>`, `+KARABAS:osd;<open>;<screen>;<file browser open>` (screen `core_browser`: the boot core), `+KARABAS:i2c;matrix=;rtc=;eeprom=;sda=;scl=;frames=;errors=;timeouts=;resets=;stuck=;start=` (the I2C devices found at the start, the lines now, the frames of the matrix task, the failed transfers and bus resets; `start`: `-` the bus was free at the start, else the clocks that freed it, `stuck`), once the second SD card was used `+KARABAS:sd2;blocks=;crc=;lost=;odd=;written=;wcrc=;wlost=;cmd=;check=` (blocks read, those that came with a wrong CRC16 and were read again, given up after 4 readings, taken because two readings were the same; blocks written, refused by the card for the CRC16 and sent again, given up; commands refused and sent again; `check=1`: the card checks writes and commands), then an `item` line per file item; on the Notebook also `+KARABAS:notebook;expander=;in=;out=;spk=;hp=;bri=;panel=;adapter=;charge=;battery=;mv=;ma=` (the I/O expander found, its inputs and outputs in hex, the levels, the panel on, the adapter in, charging, the battery monitor found, the battery voltage and current) |
 | `AT+KARABAS=i2ccut` / `i2ccut:reboot` | a test of the I2C bus recovery: a read of the RTC cut in the middle (`+KARABAS:i2ccut;held=<the RTC holds SDA low>;sda=;scl=`); the next RTC read recovers the bus (the log, `state`) / the MCU reboots with the bus held, `state` then shows `start=` |
 | `AT+KARABAS=load:<file or id>` | start a core from any core, `OK` when it has started; the boot core: loaded again, no MCU reboot |
 | `AT+KARABAS=reset` | start the running core again with clean memory; in the boot core: the boot core loaded again, no MCU reboot |
@@ -285,7 +298,7 @@ earlephilhower arm-none-eabi toolchain ([pico-quick-toolchain](https://github.co
 ```sh
 cmake -S . -B build -G Ninja                  # add -DPICO_TOOLCHAIN_PATH=... if the toolchain is not on PATH
 ninja -C build                                # all boards
-ninja -C build karabas_minig                  # one board: karabas_go, karabas_mini, karabas_minig
+ninja -C build karabas_minig                  # one board: karabas_go, karabas_mini, karabas_minig, karabas_notebook
 cmake -S test -B build-test -G Ninja && ninja -C build-test && ctest --test-dir build-test   # unit tests
 ```
 

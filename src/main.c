@@ -243,6 +243,7 @@ static void karabas_loop()
   // in msc mode nothing else runs until eject, but the link: the boot core gets its OSD (the msc screen) and
   // its RPC calls answered (SYS; CFG / CORES / HID busy), or its menu waits for RPC and finds no cores
   hang_mark(0x0400);
+  board_notebook_tick();
   if (msc_tick()) { link_poll(); return; }
 
   // osd hide / popup timers

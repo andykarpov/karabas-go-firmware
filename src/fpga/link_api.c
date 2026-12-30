@@ -33,6 +33,7 @@ static void v2_port_put(uint8_t port, uint8_t byte);
 #define T_OSD 0x02
 #define T_HDD 0x09
 #define V2_CAP_HDD 0x0800
+#define V2_CAP_PANEL 0x1000
 #define HDD_VERSION 1
 static void (*hdd_cb)(void) = NULL;
 static void v2_hdd_hello(void);
@@ -56,6 +57,7 @@ bool link_has(link_cap_t cap) {
     case LINK_CAP_IMG_WP: return (v2_caps & V2_CAP_IMG_WP) != 0;
     case LINK_CAP_RPC: return (v2_caps & V2_CAP_RPC) != 0;
     case LINK_CAP_HDD: return (v2_caps & V2_CAP_HDD) != 0;
+    case LINK_CAP_PANEL: return (v2_caps & V2_CAP_PANEL) != 0;
   }
   return false;
 }

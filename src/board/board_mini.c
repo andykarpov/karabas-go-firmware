@@ -1,6 +1,9 @@
 #include "config.h"
 
-#if HW_ID == HW_ID_MINI || HW_ID == HW_ID_MINIG
+#if HW_ID == HW_ID_MINI || HW_ID == HW_ID_MINIG || HW_ID == HW_ID_NOTEBOOK
+
+// the reset lines of the FT812, the ESP and the MIDI chip are on the MCU
+#define HAS_RESET_LINES (HW_ID != HW_ID_MINI)
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,7 +12,7 @@
 #include "main.h"
 
 uint8_t board_ft_reset_pin() {
-#if HW_ID == HW_ID_MINIG
+#if HAS_RESET_LINES
   return PIN_FT_RESET;
 #else
   return FT_NO_RESET;
@@ -19,7 +22,7 @@ uint8_t board_ft_reset_pin() {
 void board_detect() {
 }
 
-// Mini G: the ESP32 UART goes to a header only
+// Mini G, Notebook: the ESP32 UART goes to a header only
 bool board_esp32_uart(uint8_t *tx_pin, uint8_t *rx_pin) {
   (void) tx_pin;
   (void) rx_pin;
@@ -31,7 +34,7 @@ void board_init_pins() {
   pin_input(PIN_MCU_SPI_IO0);
   pin_input_pulldown(PIN_MCU_SPI_IO1); // INT of the link from the fpga (undriven reads as no interrupt)
   pin_input(PIN_MCU_SPI_IO4);
-#if HW_ID == HW_ID_MINIG
+#if HAS_RESET_LINES
   pin_input(PIN_MCU_SPI_IO5);
   pin_output(PIN_FT_RESET);
   pin_output(PIN_ESP_RESET);
@@ -47,6 +50,7 @@ void board_init_io() {
   pin_input_pullup(PIN_BTN2);
   pin_output(PIN_LED1); gpio_put(PIN_LED1, 1);
   pin_output(PIN_LED2); gpio_put(PIN_LED2, 1);
+  board_notebook_begin();
 }
 
 uint8_t board_usb_pinout() {
@@ -59,7 +63,7 @@ void board_joy_read(uint16_t *left, uint16_t *right) {
 }
 
 void board_reset_peripherals() {
-#if HW_ID == HW_ID_MINIG
+#if HAS_RESET_LINES
   gpio_put(PIN_MIDI_RESET, 0);
   gpio_put(PIN_ESP_RESET, 0);
   ms_delay(50);
@@ -98,4 +102,4 @@ void led_override(uint8_t mask, uint8_t on) {
   for (uint8_t i = 0; i < 2; i++) if (changed & (1 << i)) led_write(i, (fw >> i) & 1);
 }
 
-#endif // HW_ID_MINI || HW_ID_MINIG
+#endif // HW_ID_MINI || HW_ID_MINIG || HW_ID_NOTEBOOK

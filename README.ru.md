@@ -22,9 +22,22 @@ USB HID геймпада в браузере и загрузка его ini-др
 | Karabas Go | `firmware/karabas_go.uf2` | `karabas-go-firmware.uf2` |
 | Karabas Mini (rev.C .. F3) | `firmware/karabas_mini.uf2` | `karabas-mini-firmware.uf2` |
 | Karabas Mini G (rev.G / G2) | `firmware/karabas_minig.uf2` | `karabas-minig-firmware.uf2` |
+| Karabas Notebook | `firmware/karabas_notebook.uf2` | `karabas-notebook-firmware.uf2` |
 
 Ядра — файлы `.kg`, один на ядро для всех плат (`cores/` в karabas-go), на линке MCU v2. Старые
 файлы под одну плату `.kg1` / `.kg2` / `.kg3` и ядра линка v1 больше не загружаются (с 2026-12).
+
+## Karabas Notebook
+
+- Боковые кнопки меняют громкость (0..16, отдельно для динамиков и наушников) и яркость (1..10, до
+  темноты не доходит). Удержание повторяет шаг. Уровень показывается всплывающей надписью, пока OSD
+  закрыт. Уровни хранятся в EEPROM платы и пишутся через 2 с после последнего шага.
+- При подключении наушников динамики отключаются.
+- Кнопка питания сохраняет уровни и выключает ноутбук.
+- Панель включается только для ядра, которое её обслуживает (бит caps 12 линка v2). Загрузочное меню
+  и тест платы пока показывают картинку по HDMI.
+- Ядра других плат не загружаются: в `.kg` должен быть битстрим для ноутбука.
+- На железе пока не проверено.
 
 ## Возможности
 
@@ -244,7 +257,7 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_
 | Команда | Действие |
 | --- | --- |
 | `AT+KARABAS=list` | список ядер на SD-карте с их сборками |
-| `AT+KARABAS=version` | `+KARABAS:<прошивка>;<плата>;<id ядра>;<сборка ядра>`: сборка прошивки, плата (1 Go, 2 Mini, 3 Mini G) и запущенное ядро |
+| `AT+KARABAS=version` | `+KARABAS:<прошивка>;<плата>;<id ядра>;<сборка ядра>`: сборка прошивки, плата (1 Go, 2 Mini, 3 Mini G, 4 Notebook) и запущенное ядро |
 | `AT+KARABAS=boot` | перезапуск в режим BOOTSEL для обновления прошивки |
 | `AT+KARABAS=msc` | перезапуск с SD-картой как USB-накопителем |
 | `AT+KARABAS=msc2` | перезапуск со второй SD-картой (слот FPGA) как USB-накопителем |
@@ -258,7 +271,7 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="000a", ENV{ID_USB_
 | `AT+KARABAS=mouse:<dx>,<dy>[,<кнопки>[,<колесо>]]` | движение, как от USB-мыши (каждая ось до 4000); кнопки: бит 0 левая, 1 правая, 2 средняя, не указаны или пусто: нажатые остаются |
 | `AT+KARABAS=click[:left\|right\|middle]` | щелчок мыши (по умолчанию левой) |
 | `AT+KARABAS=pad:<порт>:<кнопки> ...` / `padhold:<порт>:<кнопки>` | нажать и отпустить кнопки геймпада на USB-порту джойстика 0 или 1, например `pad:0:up up+a` / держать их до `release` или следующего `pad`. Кнопки: up down left right start a b c x y z mode |
-| `AT+KARABAS=state` | `+KARABAS:core;<файл>;<id>;<имя>;<сборка>;<boot, osd, fileloader или hidden>`, `+KARABAS:osd;<открыт>;<экран>;<браузер файлов открыт>` (экран `core_browser`: загрузочное ядро), `+KARABAS:i2c;matrix=;rtc=;eeprom=;sda=;scl=;frames=;errors=;timeouts=;resets=;stuck=;start=` (устройства I2C, найденные при старте, уровни линий сейчас, кадры задачи матрицы, неудачные передачи и сбросы шины; `start`: `-` шина при старте была свободна, иначе число тактов, которыми её освободили, `stuck`), если ко второй SD-карте уже обращались — `+KARABAS:sd2;blocks=;crc=;lost=;odd=;written=;wcrc=;wlost=;cmd=;check=` (прочитано блоков; пришли с неверной CRC16 и прочитаны заново; не прочитались за 4 попытки; приняты, потому что два чтения подряд совпали; записано блоков; отвергнуты картой из-за CRC16 и посланы заново; не записались; команды, отвергнутые и посланные заново; `check=1`: карта проверяет запись и команды), затем строка `item` на каждый файловый пункт |
+| `AT+KARABAS=state` | `+KARABAS:core;<файл>;<id>;<имя>;<сборка>;<boot, osd, fileloader или hidden>`, `+KARABAS:osd;<открыт>;<экран>;<браузер файлов открыт>` (экран `core_browser`: загрузочное ядро), `+KARABAS:i2c;matrix=;rtc=;eeprom=;sda=;scl=;frames=;errors=;timeouts=;resets=;stuck=;start=` (устройства I2C, найденные при старте, уровни линий сейчас, кадры задачи матрицы, неудачные передачи и сбросы шины; `start`: `-` шина при старте была свободна, иначе число тактов, которыми её освободили, `stuck`), если ко второй SD-карте уже обращались — `+KARABAS:sd2;blocks=;crc=;lost=;odd=;written=;wcrc=;wlost=;cmd=;check=` (прочитано блоков; пришли с неверной CRC16 и прочитаны заново; не прочитались за 4 попытки; приняты, потому что два чтения подряд совпали; записано блоков; отвергнуты картой из-за CRC16 и посланы заново; не записались; команды, отвергнутые и посланные заново; `check=1`: карта проверяет запись и команды), затем строка `item` на каждый файловый пункт; на Notebook ещё `+KARABAS:notebook;expander=;in=;out=;spk=;hp=;bri=;panel=;adapter=;charge=;battery=;mv=;ma=` (найден ли расширитель портов, его входы и выходы в hex, уровни, включена ли панель, подключён ли адаптер, идёт ли зарядка, найден ли монитор батареи, напряжение и ток батареи) |
 | `AT+KARABAS=i2ccut` / `i2ccut:reboot` | проверка восстановления шины I2C: чтение RTC, оборванное посередине (`+KARABAS:i2ccut;held=<RTC держит SDA в нуле>;sda=;scl=`); следующее чтение RTC восстанавливает шину (лог, `state`) / MCU перезагружается с занятой шиной, затем `state` показывает `start=` |
 | `AT+KARABAS=load:<файл или id>` | запустить ядро из любого ядра, `OK`, когда оно запустилось; загрузочное ядро — загружается заново, без перезагрузки MCU |
 | `AT+KARABAS=reset` | запустить текущее ядро заново с чистой памятью; в загрузочном ядре — загрузочное ядро заново, без перезагрузки MCU |
@@ -285,7 +298,7 @@ arm-none-eabi от earlephilhower ([pico-quick-toolchain](https://github.com/ear
 ```sh
 cmake -S . -B build -G Ninja                  # -DPICO_TOOLCHAIN_PATH=..., если тулчейна нет в PATH
 ninja -C build                                # все платы
-ninja -C build karabas_minig                  # одна плата: karabas_go, karabas_mini, karabas_minig
+ninja -C build karabas_minig                  # одна плата: karabas_go, karabas_mini, karabas_minig, karabas_notebook
 cmake -S test -B build-test -G Ninja && ninja -C build-test && ctest --test-dir build-test   # юнит-тесты
 ```
 

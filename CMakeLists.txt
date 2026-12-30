@@ -1,5 +1,6 @@
 # Karabas Go RP2040 firmware: C11 on the pico-sdk, FreeRTOS SMP, TinyUSB, Pico-PIO-USB.
-# One uf2 per board: karabas_go (HW_ID 1, .kg1), karabas_mini (2, .kg2), karabas_minig (3, .kg3).
+# One uf2 per board: karabas_go (HW_ID 1), karabas_mini (2), karabas_minig (3),
+# karabas_notebook (4).
 #
 #   cmake -S . -B build -G Ninja && ninja -C build
 #
@@ -151,3 +152,6 @@ pico_add_dis_output(kg_boot)
 karabas_firmware(karabas_go 1)
 karabas_firmware(karabas_mini 2)
 karabas_firmware(karabas_minig 3)
+karabas_firmware(karabas_notebook 4)
+# a 24LC256 in place of the 24C08 (lib/i2c/eeprom24)
+target_compile_definitions(karabas_notebook PRIVATE EEPROM24_ADDR16=1)
