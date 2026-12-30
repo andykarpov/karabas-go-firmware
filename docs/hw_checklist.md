@@ -109,7 +109,8 @@ Nothing here was run yet. In this order, the panel cable not connected before th
 - [ ] Volume and brightness: steps, the repeat of a held button, the popup, the levels after a restart.
 - [ ] Headphones in: the speakers go silent, the volume is that of the headphones; out: back.
 - [ ] The power button: a short press switches off, in the menu, in a core, while a core loads, in USB drive mode; the notebook starts again with the same button.
-- [ ] The backlight without the panel: J22 has no voltage (no core has caps bit 12 yet).
+- [ ] The panel supply and the backlight without the panel: the boot menu has caps bit 12, so J21 gets 3.3 V and J22 the backlight voltage as soon as it runs. Measure both, then ring out the cable (`docs/panel-cable-check.md` of karabas-notebook-pcb) before the panel is connected.
+- [ ] The panel: the boot menu in 640 x 480 and 800 x 600, the board test; no flicker, no shifted colours, a clean gradient.
 
 ## Diagnostics
 
